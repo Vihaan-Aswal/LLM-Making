@@ -1,0 +1,183 @@
+"""Modal Stage 1 training & M03 25+25 resume dry-run orchestration (built, NOT executed).
+
+Do NOT launch until local pytest passes 100% AND human approves.
+"""
+
+from __future__ import annotations
+
+import json
+import sys
+from pathlib import Path
+from typing import Any
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
+for _p in (REPO_ROOT, REPO_ROOT / "scripts", Path("/app")):
+    if _p.is_dir() and str(_p) not in sys.path:
+        sys.path.insert(0, str(_p))
+
+from modal_common import (  # noqa: E402
+    DEFAULT_CPU,
+    DEFAULT_MEMORY_MIB,
+    INDUCTOR_CACHE_DIR,
+    RTX_PRO_6000_GPU,
+    RUNS_DIR,
+    SHARDS_DIR,
+    TRITON_CACHE_DIR,
+    VOLUME_MOUNT,
+    VOLUME_NAME,
+    build_s1_image,
+)
+
+from src.train.config import TrainConfig  # noqa: E402
+from src.train.modal_guards import (  # noqa: E402
+    CostWatchdog,
+    estimate_all_in_rate_per_sec,
+    modal_safe_kwargs,
+)
+from src.train.trainer import Stage1Trainer  # noqa: E402
+
+DRYRUN_TIMEOUT_S = 600
+DRYRUN_MAX_JOB_USD = 0.35
+FULL_TIMEOUT_S = 7200
+
+try:
+    import modal
+except ImportError:
+    modal = None  # type: ignore[assignment]
+
+if modal is not None:
+    app = modal.App("tiny-llm-lab-train-s1")
+    volume = modal.Volume.from_name(VOLUME_NAME, create_if_missing=True)
+    image = build_s1_image(modal, REPO_ROOT)
+
+    @app.function(
+        image=image,
+        **modal_safe_kwargs(
+            gpu=RTX_PRO_6000_GPU,
+            cpu=DEFAULT_CPU,
+            memory=DEFAULT_MEMORY_MIB,
+            timeout=DRYRUN_TIMEOUT_S,
+            max_containers=1,
+            min_containers=0,
+            scaledown_window=5,
+            retries=0,
+            volumes={VOLUME_MOUNT: volume},
+        ),
+    )
+    def run_m03_dryrun_remote() -> dict[str, Any]:
+        """Run 25 steps -> atomic checkpoint -> fresh resume -> 25 steps (total 50)."""
+        sys.path.insert(0, "/app")
+        Path(INDUCTOR_CACHE_DIR).mkdir(parents=True, exist_ok=True)
+        Path(TRITON_CACHE_DIR).mkdir(parents=True, exist_ok=True)
+
+        cfg = TrainConfig.from_yaml("/app/configs/m03_dryrun.yaml")
+        run_dir = Path(RUNS_DIR) / cfg.run_tag
+        rate = estimate_all_in_rate_per_sec(
+            gpu=RTX_PRO_6000_GPU, cpu=DEFAULT_CPU, memory_mib=DEFAULT_MEMORY_MIB
+        )
+        watchdog = CostWatchdog(
+            max_job_usd=DRYRUN_MAX_JOB_USD,
+            rate_per_sec=rate,
+            on_trip=lambda _e, _u: volume.commit(),
+        )
+
+        # Phase A: steps 0..25
+        trainer_a = Stage1Trainer(
+            cfg,
+            shards_root=SHARDS_DIR,
+            run_dir=run_dir,
+            tokenizer_path="/app/artifacts/tokenizer/tokenizer.json",
+            device="cuda",
+            cost_watchdog=watchdog,
+            on_checkpoint_saved=lambda _p: volume.commit(),
+        )
+        res_a = trainer_a.train(stop_after_steps=25)
+        volume.commit()
+
+        # Phase B: brand-new trainer resumed from latest.pt -> steps 25..50
+        trainer_b = Stage1Trainer(
+            cfg,
+            shards_root=SHARDS_DIR,
+            run_dir=run_dir,
+            tokenizer_path="/app/artifacts/tokenizer/tokenizer.json",
+            device="cuda",
+            cost_watchdog=watchdog,
+            on_checkpoint_saved=lambda _p: volume.commit(),
+        )
+        resumed_meta = trainer_b.resume(run_dir / "latest.pt")
+        res_b = trainer_b.train(stop_after_steps=25)
+        volume.commit()
+
+        jsonl_path = run_dir / "metrics.jsonl"
+        lines = jsonl_path.read_text(encoding="utf-8").splitlines() if jsonl_path.exists() else []
+        return {
+            "run_tag": cfg.run_tag,
+            "resumed_from_step": resumed_meta["step"],
+            "phase_a": res_a,
+            "phase_b": res_b,
+            "jsonl_line_count": len(lines),
+            "jsonl_lines": lines,
+            "estimated_usd": round(watchdog.estimated_usd(), 5),
+        }
+
+    @app.function(
+        image=image,
+        **modal_safe_kwargs(
+            gpu=RTX_PRO_6000_GPU,
+            cpu=DEFAULT_CPU,
+            memory=DEFAULT_MEMORY_MIB,
+            timeout=FULL_TIMEOUT_S,
+            max_containers=1,
+            min_containers=0,
+            scaledown_window=5,
+            retries=0,
+            volumes={VOLUME_MOUNT: volume},
+        ),
+    )
+    def run_train_remote(config_relpath: str, resume_from_latest: bool = True) -> dict[str, Any]:
+        """Run or resume a full Stage 1 YAML config on RTX PRO 6000."""
+        sys.path.insert(0, "/app")
+        Path(INDUCTOR_CACHE_DIR).mkdir(parents=True, exist_ok=True)
+        Path(TRITON_CACHE_DIR).mkdir(parents=True, exist_ok=True)
+
+        cfg = TrainConfig.from_yaml(Path("/app") / config_relpath)
+        run_dir = Path(RUNS_DIR) / cfg.run_tag
+        rate = estimate_all_in_rate_per_sec(
+            gpu=RTX_PRO_6000_GPU, cpu=DEFAULT_CPU, memory_mib=DEFAULT_MEMORY_MIB
+        )
+        watchdog = CostWatchdog(
+            max_job_usd=cfg.max_job_usd,
+            rate_per_sec=rate,
+            on_trip=lambda _e, _u: volume.commit(),
+        )
+        trainer = Stage1Trainer(
+            cfg,
+            shards_root=SHARDS_DIR,
+            run_dir=run_dir,
+            tokenizer_path="/app/artifacts/tokenizer/tokenizer.json",
+            device="cuda",
+            cost_watchdog=watchdog,
+            on_checkpoint_saved=lambda _p: volume.commit(),
+        )
+        latest = run_dir / "latest.pt"
+        if resume_from_latest and latest.exists():
+            trainer.resume(latest)
+        summary = trainer.train()
+        volume.commit()
+        return {"run_tag": cfg.run_tag, "summary": summary, "est_usd": watchdog.estimated_usd()}
+
+    @app.local_entrypoint()
+    def entrypoint(m03_dry_run: bool = False, config: str = "") -> None:
+        if m03_dry_run:
+            result = run_m03_dryrun_remote.remote()
+            out_path = REPO_ROOT / "logs" / "m03_dryrun.jsonl"
+            out_path.parent.mkdir(parents=True, exist_ok=True)
+            out_path.write_text("\n".join(result["jsonl_lines"]) + "\n", encoding="utf-8")
+            compact = {k: v for k, v in result.items() if k != "jsonl_lines"}
+            print(json.dumps(compact, indent=2))
+            print(f"Synced JSONL log to {out_path} ({result['jsonl_line_count']} lines)")
+            return
+        if not config:
+            raise ValueError("Pass --m03-dry-run or --config configs/<name>.yaml")
+        result = run_train_remote.remote(config)
+        print(json.dumps(result, indent=2))

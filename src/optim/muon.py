@@ -232,11 +232,16 @@ class HybridOptimizer:
     ) -> None:
         self.muon = muon
         self.adamw = adamw
-        self.param_groups: list[dict[str, Any]] = []
+
+    @property
+    def param_groups(self) -> list[dict[str, Any]]:
+        # Dynamic property so load_state_dict() replacing inner param_group dicts never goes stale.
+        groups: list[dict[str, Any]] = []
         if self.muon is not None:
-            self.param_groups.extend(self.muon.param_groups)
+            groups.extend(self.muon.param_groups)
         if self.adamw is not None:
-            self.param_groups.extend(self.adamw.param_groups)
+            groups.extend(self.adamw.param_groups)
+        return groups
 
     def zero_grad(self, set_to_none: bool = True) -> None:
         if self.muon is not None:

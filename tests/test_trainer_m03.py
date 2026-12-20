@@ -1,0 +1,242 @@
+"""CPU & local GTX 1650 Ti (sm_75) tests for M03 trainer, checkpoints, configs, & watchdogs."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import pytest
+import torch
+
+from src.data.loader import CurriculumConfig
+from src.data.shards import verify_frozen_tokenizer, write_pool_shards
+from src.train import (
+    BudgetExceededError,
+    CostWatchdog,
+    Stage1Trainer,
+    TrainConfig,
+    TrainingAbortError,
+    TrainingWatchdog,
+)
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
+TOKENIZER_PATH = REPO_ROOT / "artifacts" / "tokenizer" / "tokenizer.json"
+
+
+def _make_tiny_shards(root: Path, *, tokens_per_pool: int = 800) -> None:
+    tok = verify_frozen_tokenizer(TOKENIZER_PATH)
+    for name in ("fineweb_train", "fineweb_val"):
+        docs = (
+            f"[{name}] synthetic doc {i}: def f(x): return x + {i} # 12345\n" for i in range(400)
+        )
+        write_pool_shards(
+            pool_name=name,
+            doc_iterator=docs,
+            tokenizer=tok,
+            out_root=root,
+            target_tokens=tokens_per_pool,
+            tokens_per_shard=400,
+            repo_id="test/local",
+            revision="deadbeef",
+            license_id="ODC-By-1.0",
+            source_parquets=[f"{name}_0.parquet"],
+        )
+
+
+def _mini_train_config(
+    run_tag: str, *, precision: str = "fp32"
+) -> tuple[TrainConfig, CurriculumConfig]:
+    tcfg = TrainConfig(
+        run_tag=run_tag,
+        model="toy_12m",
+        optimizer="polar5",
+        adamw_lr=1.5e-3,
+        muon_lr=3e-3,
+        wd=0.1,
+        grad_clip=1.0,
+        schedule="dryrun",
+        total_steps=6,
+        warmup_steps=2,
+        cooldown_start=4,
+        precision=precision,  # type: ignore[arg-type]
+        use_compile=False,
+        attn_backend="sdpa",
+        batch_tokens=64,
+        micro_batch_2k=2,
+        micro_batch_8k=1,
+        eval_every=3,
+        eval_batches=1,
+        ckpt_every=3,
+        pre_cooldown_step=4,
+        ema_start=4,
+        ema_every=1,
+        ema_decay=0.95,
+        seed=777,
+        max_job_usd=1.0,
+        spike_limit=20,
+    )
+    ccfg = CurriculumConfig(
+        batch_tokens=64,
+        t_short=16,
+        b_short=4,
+        t_long=32,
+        b_long=2,
+        phase1_steps=4,
+        phase2_steps=0,
+        phase3_steps=2,
+        seed=777,
+    )
+    return tcfg, ccfg
+
+
+@pytest.mark.cpu
+def test_yaml_configs_parse_and_fingerprint() -> None:
+    for fname in ("m03_dryrun.yaml", "arm0_dense_adamw.yaml", "arm1_dense_muon.yaml"):
+        cfg = TrainConfig.from_yaml(REPO_ROOT / "configs" / fname)
+        assert len(cfg.config_sha256()) == 64
+        assert cfg.batch_tokens == 262_144
+        assert cfg.total_steps > 0
+        if "arm0" in fname:
+            assert cfg.optimizer == "adamw"
+            assert cfg.total_steps == 9537
+            assert cfg.lr_status == "PENDING_ADR_010"
+        elif "arm1" in fname:
+            assert cfg.optimizer == "polar5"
+            assert cfg.total_steps == 9537
+            assert cfg.lr_status == "PENDING_ADR_010"
+        else:
+            assert cfg.total_steps == 50
+            assert cfg.ckpt_every == 25
+
+
+def _run_resume_parity(tmp_path: Path, device: str) -> None:
+    shards_root = tmp_path / "shards"
+    _make_tiny_shards(shards_root, tokens_per_pool=1200)
+    tcfg, ccfg = _mini_train_config(f"parity_{device}", precision="fp32")
+
+    # Uninterrupted 6-step reference
+    ref = Stage1Trainer(
+        tcfg,
+        shards_root=shards_root,
+        run_dir=tmp_path / "ref",
+        tokenizer_path=TOKENIZER_PATH,
+        device=device,
+        curriculum_config=ccfg,
+    )
+    ref.train()
+    ref_logs = ref.logger.read_all()
+    assert len(ref_logs) == 6
+    assert (tmp_path / "ref" / "step_000004.pt").exists()
+    assert (tmp_path / "ref" / "step_000006.pt").exists()
+    assert (tmp_path / "ref" / "ema_final.pt").exists()
+
+    # Split run: 3 steps -> atomic checkpoint -> brand-new trainer -> 3 steps
+    part_a = Stage1Trainer(
+        tcfg,
+        shards_root=shards_root,
+        run_dir=tmp_path / "res",
+        tokenizer_path=TOKENIZER_PATH,
+        device=device,
+        curriculum_config=ccfg,
+    )
+    part_a.train(stop_after_steps=3)
+    assert (tmp_path / "res" / "latest.pt").exists()
+
+    part_b = Stage1Trainer(
+        tcfg,
+        shards_root=shards_root,
+        run_dir=tmp_path / "res",
+        tokenizer_path=TOKENIZER_PATH,
+        device=device,
+        curriculum_config=ccfg,
+    )
+    meta = part_b.resume(tmp_path / "res" / "latest.pt")
+    assert meta["step"] == 3
+    part_b.train()
+
+    # Assert exact bit-identical weights, EMA, loader pointer, and step 4-6 losses.
+    for (k, v_ref), (_, v_res) in zip(
+        ref.model.state_dict().items(), part_b.model.state_dict().items(), strict=True
+    ):
+        assert torch.equal(v_ref.cpu(), v_res.cpu()), f"Model weight mismatch on {k}"
+
+    assert part_b.loader.state_dict()["pools"] == ref.loader.state_dict()["pools"]
+    assert part_b.ema.updates == ref.ema.updates
+    assert ref.ema.shadow is not None and part_b.ema.shadow is not None
+    for k in ref.ema.shadow:
+        assert torch.equal(ref.ema.shadow[k], part_b.ema.shadow[k]), f"EMA mismatch on {k}"
+
+    res_logs = part_b.logger.read_all()
+    assert len(res_logs) == 6
+    for idx in (3, 4, 5):
+        assert res_logs[idx]["train_loss"] == ref_logs[idx]["train_loss"]
+        assert res_logs[idx]["step"] == ref_logs[idx]["step"]
+    print(
+        f"\n[M03 Resume {device}] step4_6_losses="
+        f"{[res_logs[i]['train_loss'] for i in (3, 4, 5)]} | bit_identical=True"
+    )
+
+
+@pytest.mark.cpu
+def test_bit_identical_checkpoint_resume_cpu(tmp_path: Path) -> None:
+    _run_resume_parity(tmp_path, "cpu")
+
+
+@pytest.mark.sm75
+def test_bit_identical_checkpoint_resume_sm75(tmp_path: Path) -> None:
+    if not torch.cuda.is_available():
+        pytest.skip("CUDA unavailable")
+    torch.cuda.reset_peak_memory_stats()
+    _run_resume_parity(tmp_path, "cuda")
+    peak_mib = torch.cuda.max_memory_allocated() / (1024**2)
+    assert peak_mib <= 3.5 * 1024
+    print(f"[M03 Resume sm_75] peak_vram={peak_mib:.1f} MiB")
+
+
+@pytest.mark.cpu
+def test_watchdogs_nan_spikes_and_usd_emergency_ckpt(tmp_path: Path) -> None:
+    # 1. NaN loss abort
+    wd_nan = TrainingWatchdog(grad_clip=1.0, spike_limit=20)
+    with pytest.raises(TrainingAbortError, match="Non-finite loss"):
+        wd_nan.check_step(step=1, loss=float("nan"), grad_norm=0.5)
+
+    # 2. >20 consecutive clipped spikes abort (20 ok, 21st raises)
+    wd_spike = TrainingWatchdog(grad_clip=1.0, spike_limit=20)
+    for s in range(20):
+        wd_spike.check_step(step=s, loss=1.0, grad_norm=2.5)
+    with pytest.raises(TrainingAbortError, match="Consecutive clipped spikes"):
+        wd_spike.check_step(step=20, loss=1.0, grad_norm=2.5)
+
+    # Counter resets cleanly on an unclipped step
+    wd_reset = TrainingWatchdog(grad_clip=1.0, spike_limit=20)
+    for s in range(15):
+        wd_reset.check_step(step=s, loss=1.0, grad_norm=2.0)
+    wd_reset.check_step(step=15, loss=1.0, grad_norm=0.5)
+    assert wd_reset.consecutive_spikes == 0
+
+    # 3. Fake-clock BudgetExceededError triggers emergency checkpoint in Stage1Trainer
+    shards_root = tmp_path / "shards"
+    _make_tiny_shards(shards_root, tokens_per_pool=600)
+    tcfg, ccfg = _mini_train_config("usd_abort", precision="fp32")
+    now = [0.0]
+
+    def fake_clock() -> float:
+        val = now[0]
+        now[0] += 100.0  # cross $0.90 trip rapidly
+        return val
+
+    cw = CostWatchdog(max_job_usd=1.0, rate_per_sec=0.01, trip_fraction=0.90, clock=fake_clock)
+    trainer = Stage1Trainer(
+        tcfg,
+        shards_root=shards_root,
+        run_dir=tmp_path / "usd_run",
+        tokenizer_path=TOKENIZER_PATH,
+        device="cpu",
+        curriculum_config=ccfg,
+        cost_watchdog=cw,
+    )
+    with pytest.raises(BudgetExceededError):
+        trainer.train()
+    emergency_ckpts = list((tmp_path / "usd_run").glob("emergency_step_*.pt"))
+    assert len(emergency_ckpts) == 1
+    logs = trainer.logger.read_all()
+    assert logs and "abort_reason" in logs[-1]

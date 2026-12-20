@@ -1,0 +1,369 @@
+"""Pure-PyTorch Stage 1 Trainer with static-shape 2K/8K compile paths (M03).
+
+Proactive Throughput Design:
+  - Separate static-shape compiled forward callables for T=2048 and T=8192 so Phase 2
+    and Phase 3 (50/50 cooldown alternation) never trigger torch.compile recompilation.
+  - Zero .item() GPU syncs inside the inner micro-batch gradient accumulation loop.
+  - non_blocking=True H2D batch transfers when running on CUDA.
+
+Refs: ADR-002, ADR-003, ADR-004, ADR-016, ADR-017, docs/04_STAGE1_ARCHITECTURE_SPEC.md.
+"""
+
+from __future__ import annotations
+
+import random
+import time
+from collections.abc import Callable
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+import torch
+import torch.nn as nn
+
+from src.data.loader import CurriculumConfig, CurriculumDataLoader, ShardPool, iter_micro_batches
+from src.data.tokenizer import load_tokenizer
+from src.model import DenseTransformerLM, arm0_dense_config, toy_12m_config
+from src.optim import CPUTailEMA, WSDSchedule, build_optimizer
+from src.train.checkpoint import eval_val_bpb, load_checkpoint, save_checkpoint, save_ema_export
+from src.train.config import TrainConfig
+from src.train.logging_utils import JSONLLogger, get_git_sha
+from src.train.modal_guards import BudgetExceededError, CostWatchdog
+from src.train.watchdogs import TrainingAbortError, TrainingWatchdog
+
+
+def seed_everything(seed: int) -> None:
+    random.seed(seed)
+    np.random.seed(seed)
+    torch.manual_seed(seed)
+    if torch.cuda.is_available():
+        torch.cuda.manual_seed_all(seed)
+
+
+def _compute_grad_norm(model: nn.Module) -> tuple[float, float, float]:
+    """Compute (total_norm, backbone_norm, engram_norm) in a single pass."""
+    total_sq = 0.0
+    bb_sq = 0.0
+    eng_sq = 0.0
+    for name, p in model.named_parameters():
+        if p.grad is None:
+            continue
+        sq = float(p.grad.detach().float().pow(2).sum().item())
+        total_sq += sq
+        if "e_flat" in name.lower() or "engram" in name.lower():
+            eng_sq += sq
+        else:
+            bb_sq += sq
+    return total_sq**0.5, bb_sq**0.5, eng_sq**0.5
+
+
+def build_model_from_config(cfg: TrainConfig) -> DenseTransformerLM:
+    if cfg.model == "arm0_dense":
+        mcfg = arm0_dense_config(attn_backend=cfg.attn_backend)
+    elif cfg.model == "toy_12m":
+        mcfg = toy_12m_config(attn_backend=cfg.attn_backend)
+    else:
+        raise ValueError(f"Unknown model preset: {cfg.model!r}")
+    return DenseTransformerLM(mcfg)
+
+
+class Stage1Trainer:
+    """Self-contained pure-PyTorch Stage 1 training loop with resume & watchdogs."""
+
+    def __init__(
+        self,
+        config: TrainConfig,
+        *,
+        shards_root: str | Path,
+        run_dir: str | Path,
+        tokenizer_path: str | Path | None = None,
+        device: str | torch.device | None = None,
+        curriculum_config: CurriculumConfig | None = None,
+        cost_watchdog: CostWatchdog | None = None,
+        on_checkpoint_saved: Callable[[Path], None] | None = None,
+    ) -> None:
+        self.config = config
+        self.shards_root = Path(shards_root)
+        self.run_dir = Path(run_dir)
+        self.run_dir.mkdir(parents=True, exist_ok=True)
+        self.on_checkpoint_saved = on_checkpoint_saved
+        self.config_sha = config.config_sha256()
+        self.git_sha = get_git_sha()
+
+        if device is None:
+            self.device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+        else:
+            self.device = torch.device(device)
+
+        seed_everything(config.seed)
+
+        self.model = build_model_from_config(config).to(self.device)
+        use_muon = config.optimizer != "adamw"
+        variant = "polar5" if config.optimizer == "adamw" else config.optimizer
+        self.optimizer = build_optimizer(
+            self.model,
+            use_muon=use_muon,
+            adamw_lr=config.adamw_lr,
+            muon_lr=config.muon_lr,
+            wd=config.wd,
+            variant=variant,  # type: ignore[arg-type]
+        )
+        self.schedule = WSDSchedule(
+            total_steps=config.total_steps,
+            warmup_steps=config.warmup_steps,
+            cooldown_start=config.cooldown_start,
+        )
+        self.ema = CPUTailEMA(
+            start_step=config.ema_start,
+            update_every=config.ema_every,
+            decay=config.ema_decay,
+        )
+        self.watchdog = TrainingWatchdog(
+            grad_clip=config.grad_clip,
+            spike_limit=config.spike_limit,
+            cost_watchdog=cost_watchdog,
+        )
+        self.logger = JSONLLogger(self.run_dir / "metrics.jsonl")
+
+        if curriculum_config is not None:
+            self.curriculum_cfg = curriculum_config
+        else:
+            self.curriculum_cfg = CurriculumConfig(
+                batch_tokens=config.batch_tokens,
+                t_short=2048,
+                b_short=config.batch_tokens // 2048,
+                t_long=8192,
+                b_long=config.batch_tokens // 8192,
+                phase1_steps=config.cooldown_start if config.schedule == "dryrun" else 7629,
+                phase2_steps=0 if config.schedule == "dryrun" else 477,
+                phase3_steps=(
+                    config.total_steps - config.cooldown_start
+                    if config.schedule == "dryrun"
+                    else 1431
+                ),
+                seed=config.seed,
+            )
+        self.loader = CurriculumDataLoader(self.shards_root, self.curriculum_cfg)
+
+        self.val_pool: ShardPool | None = None
+        val_dir = self.shards_root / "fineweb_val"
+        if val_dir.exists():
+            self.val_pool = ShardPool(val_dir)
+        self.tokenizer = load_tokenizer(tokenizer_path) if tokenizer_path is not None else None
+
+        # Two static-shape compiled callables (T=2048 and T=8192) to avoid recompile churn.
+        self._compiled_2k: Any | None = None
+        self._compiled_8k: Any | None = None
+        if config.use_compile:
+            self._compiled_2k = torch.compile(self.model)
+            self._compiled_8k = torch.compile(self.model)
+
+        self.step = 0
+        self.tokens_seen = 0
+
+    def _get_runner(self, seq_len: int) -> nn.Module:
+        if not self.config.use_compile:
+            return self.model
+        if seq_len == 2048 and self._compiled_2k is not None:
+            return self._compiled_2k
+        if seq_len == 8192 and self._compiled_8k is not None:
+            return self._compiled_8k
+        return self._compiled_2k if self._compiled_2k is not None else self.model
+
+    def _transfer(self, t: torch.Tensor) -> torch.Tensor:
+        if self.device.type == "cuda":
+            return t.to(self.device, non_blocking=True)
+        return t.to(self.device)
+
+    def _save(self, *, milestone_name: str | None = None) -> Path:
+        path = save_checkpoint(
+            self.run_dir,
+            model=self.model,
+            optimizer=self.optimizer,
+            ema=self.ema,
+            loader=self.loader,
+            step=self.step,
+            tokens_seen=self.tokens_seen,
+            config_sha=self.config_sha,
+            git_sha=self.git_sha,
+            milestone_name=milestone_name,
+        )
+        if self.on_checkpoint_saved is not None:
+            self.on_checkpoint_saved(path)
+        return path
+
+    def resume(self, ckpt_path: str | Path) -> dict[str, Any]:
+        meta = load_checkpoint(
+            ckpt_path,
+            model=self.model,
+            optimizer=self.optimizer,
+            ema=self.ema,
+            loader=self.loader,
+            map_location=self.device,
+        )
+        self.step = meta["step"]
+        self.tokens_seen = meta["tokens_seen"]
+        return meta
+
+    def train(self, *, stop_after_steps: int | None = None) -> dict[str, Any]:
+        """Run training loop up to total_steps (or stop_after_steps steps from current step)."""
+        t_start = time.perf_counter()
+        target_end = (
+            self.config.total_steps
+            if stop_after_steps is None
+            else min(self.config.total_steps, self.step + stop_after_steps)
+        )
+        use_bf16 = self.config.precision == "bf16" and self.device.type == "cuda"
+        self.model.train()
+        last_loss = float("nan")
+        steps_completed = 0
+
+        while self.step < target_end:
+            step_t0 = time.perf_counter()
+            step_batch = self.loader.next_batch()
+            phase = int(step_batch["phase"])
+            seq_len = int(step_batch["input_ids"].shape[1])
+            bsz = int(step_batch["input_ids"].shape[0])
+            mb = self.config.micro_batch_2k if seq_len <= 2048 else self.config.micro_batch_8k
+            if bsz % mb != 0:
+                mb = bsz
+            grad_accum = bsz // mb
+
+            # Use 1-indexed schedule step so step 0 runs with warmup > 0 and final step reaches 0.
+            lr_mult = self.schedule.apply_lr(self.optimizer, self.step + 1)
+            lr_adamw = self.config.adamw_lr * lr_mult
+            lr_muon = self.config.muon_lr * lr_mult if self.config.optimizer != "adamw" else 0.0
+
+            self.optimizer.zero_grad(set_to_none=True)
+            runner = self._get_runner(seq_len)
+            loss_accum_t = torch.zeros((), dtype=torch.float32, device=self.device)
+
+            # Inner micro-batch loop: ZERO .item() GPU syncs.
+            for mb_batch in iter_micro_batches(step_batch, mb):
+                inp = self._transfer(mb_batch["input_ids"])
+                tgt = self._transfer(mb_batch["targets"])
+                doc_id = self._transfer(mb_batch["doc_ids"])
+                pos_id = self._transfer(mb_batch["pos_ids"])
+
+                if use_bf16:
+                    with torch.amp.autocast("cuda", dtype=torch.bfloat16):
+                        _logits, mb_loss = runner(
+                            inp, pos_id=pos_id, doc_id=doc_id, targets=tgt
+                        )
+                else:
+                    _logits, mb_loss = runner(inp, pos_id=pos_id, doc_id=doc_id, targets=tgt)
+
+                assert mb_loss is not None
+                scaled_loss = mb_loss / float(grad_accum)
+                scaled_loss.backward()
+                loss_accum_t = loss_accum_t + scaled_loss.detach().float()
+
+            # Single sync per optimizer step for loss & grad norms.
+            loss_val = float(loss_accum_t.item())
+            grad_norm, gn_bb, gn_eng = _compute_grad_norm(self.model)
+            clipped = grad_norm > self.config.grad_clip
+            if clipped:
+                torch.nn.utils.clip_grad_norm_(self.model.parameters(), self.config.grad_clip)
+
+            try:
+                est_usd = self.watchdog.check_step(
+                    step=self.step, loss=loss_val, grad_norm=grad_norm
+                )
+            except (TrainingAbortError, BudgetExceededError) as exc:
+                self._save(milestone_name=f"emergency_step_{self.step:06d}.pt")
+                self.logger.log(
+                    {
+                        "step": self.step,
+                        "tokens_seen": self.tokens_seen,
+                        "phase": phase,
+                        "seq_len": seq_len,
+                        "train_loss": loss_val,
+                        "grad_norm": grad_norm,
+                        "clipped": clipped,
+                        "elapsed_s": round(time.perf_counter() - t_start, 3),
+                        "git_sha": self.git_sha,
+                        "config_sha": self.config_sha,
+                        "abort_reason": str(exc),
+                    }
+                )
+                raise
+
+            self.optimizer.step()
+            self.step += 1
+            self.tokens_seen += bsz * seq_len
+            steps_completed += 1
+            last_loss = loss_val
+
+            self.ema.maybe_update(self.model, self.step)
+
+            val_loss = None
+            val_bpb = None
+            if (
+                self.val_pool is not None
+                and self.tokenizer is not None
+                and self.config.eval_every > 0
+                and self.step % self.config.eval_every == 0
+            ):
+                val_loss, val_bpb = eval_val_bpb(
+                    self.model,
+                    self.val_pool,
+                    self.tokenizer,
+                    seq_len=min(seq_len, 2048),
+                    batch_size=min(self.config.micro_batch_2k, 4),
+                    num_batches=self.config.eval_batches,
+                    device=self.device,
+                    precision=self.config.precision,
+                )
+
+            step_ms = (time.perf_counter() - step_t0) * 1000.0
+            tok_per_s = (bsz * seq_len) / max(1e-6, step_ms / 1000.0)
+            self.logger.log(
+                {
+                    "step": self.step,
+                    "tokens_seen": self.tokens_seen,
+                    "phase": phase,
+                    "seq_len": seq_len,
+                    "train_loss": round(loss_val, 6),
+                    "val_loss": round(val_loss, 6) if val_loss is not None else None,
+                    "val_bpb": round(val_bpb, 6) if val_bpb is not None else None,
+                    "lr_adamw": lr_adamw,
+                    "lr_muon": lr_muon,
+                    "grad_norm": round(grad_norm, 6),
+                    "grad_norm_backbone": round(gn_bb, 6),
+                    "grad_norm_engram": round(gn_eng, 6),
+                    "clipped": clipped,
+                    "tok_per_s": round(tok_per_s, 1),
+                    "step_ms": round(step_ms, 2),
+                    "elapsed_s": round(time.perf_counter() - t_start, 3),
+                    "est_usd": round(est_usd, 6),
+                    "git_sha": self.git_sha,
+                    "config_sha": self.config_sha,
+                }
+            )
+
+            milestone: str | None = None
+            if self.step == self.config.pre_cooldown_step:
+                milestone = f"step_{self.step:06d}.pt"
+            elif self.step == self.config.total_steps:
+                milestone = f"step_{self.step:06d}.pt"
+
+            should_ckpt = (
+                milestone is not None
+                or (self.config.ckpt_every > 0 and self.step % self.config.ckpt_every == 0)
+            )
+            if should_ckpt:
+                self._save(milestone_name=milestone)
+
+        if self.step == self.config.total_steps and self.ema.shadow is not None:
+            ema_path = save_ema_export(self.run_dir, self.ema)
+            if self.on_checkpoint_saved is not None:
+                self.on_checkpoint_saved(ema_path)
+
+        return {
+            "step": self.step,
+            "tokens_seen": self.tokens_seen,
+            "steps_completed": steps_completed,
+            "last_loss": last_loss,
+            "elapsed_s": round(time.perf_counter() - t_start, 3),
+            "config_sha": self.config_sha,
+        }
