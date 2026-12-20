@@ -315,6 +315,16 @@ class GateRQEngramTable:
             + self.host_res_scale.numel() * self.host_res_scale.element_size()
         )
 
+    def lookup(
+        self,
+        flat_idx: torch.Tensor,
+        *,
+        out_dtype: torch.dtype = torch.float32,
+        stream: torch.cuda.Stream | None = None,
+    ) -> torch.Tensor:
+        """Unified offload interface delegating to GPU 1-bit sign-plane lookup."""
+        return self.lookup_1bit(flat_idx, out_dtype=out_dtype)
+
     def lookup_1bit(
         self, flat_idx: torch.Tensor, *, out_dtype: torch.dtype = torch.float32
     ) -> torch.Tensor:

@@ -289,6 +289,7 @@ class EngramLayer(nn.Module):
         history: EngramDecodeHistory | None = None,
         unplug: bool = False,
         offload_table: Any | None = None,
+        precomputed_e_raw: torch.Tensor | None = None,
         return_telemetry: bool = False,
     ) -> torch.Tensor:
         """Apply Engram context-gated memory injection entering Layer 2."""
@@ -306,7 +307,9 @@ class EngramLayer(nn.Module):
         )
 
         # Look up 16 x d_emb rows in ONE vectorized call (HBM or pinned Host-RAM offload).
-        if offload_table is not None:
+        if precomputed_e_raw is not None:
+            e_raw = precomputed_e_raw.to(h_t.dtype)
+        elif offload_table is not None:
             e_raw = offload_table.lookup(flat_idx, out_dtype=h_t.dtype)  # [B, T, 16, d_emb]
         else:
             e_raw = F.embedding(flat_idx, self.e_flat.weight).to(h_t.dtype)  # [B, T, 16, d_emb]

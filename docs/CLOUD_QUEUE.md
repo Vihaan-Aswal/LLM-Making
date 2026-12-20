@@ -32,6 +32,7 @@ Single source of truth for all pending Modal GPU/cloud runs while billing is pau
   - `M11`: full `Arm 3` (`Dense + Engram`, `configs/arm3_dense_engram.yaml`) & `Arm 4` (`Hero Dual-Spine`, `configs/arm4_hero_dualspine.yaml`)
   - Post-`M11` local `$0` audit: run `scripts/audit_quant_m12.py` locally on trained Arms `0, 2, 4` checkpoints (`RTN` vs `1-Step GPTQ` vs `Trajectory-GPTQ` + `[P38]` Settling Audit `t=1..6`, no `Marlin`).
   - Post-`M07`/`M09`/`M11` pinned eval: run `scripts/eval_stage1.py` (with `eval/pins.yaml`) on raw step-`9,537` vs `ema_final.pt` across Arms `0..4`, incl. `2K–8K` Needle Recall, Factual-vs-Manipulation, and `$0` `α_t = 0` Engram-unplug ablation.
+  - Post-`M11` live `sm_75` hardware re-profile: re-run `scripts/profile_sm75.py --all-arms` on final trained Arms `0..4` checkpoints (baseline `arch_profile_untrained_init` already saved in `logs/stage1_sm75_profile.json`).
 
 ---
 
