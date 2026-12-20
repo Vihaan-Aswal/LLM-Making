@@ -199,18 +199,24 @@ def test_watchdogs_nan_spikes_and_usd_emergency_ckpt(tmp_path: Path) -> None:
     with pytest.raises(TrainingAbortError, match="Non-finite loss"):
         wd_nan.check_step(step=1, loss=float("nan"), grad_norm=0.5)
 
-    # 2. >20 consecutive clipped spikes abort (20 ok, 21st raises)
-    wd_spike = TrainingWatchdog(grad_clip=1.0, spike_limit=20)
-    for s in range(20):
-        wd_spike.check_step(step=s, loss=1.0, grad_norm=2.5)
-    with pytest.raises(TrainingAbortError, match="Consecutive clipped spikes"):
-        wd_spike.check_step(step=20, loss=1.0, grad_norm=2.5)
+    # 2a. Normal early-training clipping (grad_norm=2.5 <= 5.0 * 1.0) must NOT abort.
+    wd_normal = TrainingWatchdog(grad_clip=1.0, spike_limit=20, spike_multiplier=5.0)
+    for s in range(30):
+        wd_normal.check_step(step=s, loss=1.0, grad_norm=2.5)
+    assert wd_normal.consecutive_spikes == 0
 
-    # Counter resets cleanly on an unclipped step
-    wd_reset = TrainingWatchdog(grad_clip=1.0, spike_limit=20)
+    # 2b. >20 consecutive genuine spikes (grad_norm > 5.0 * grad_clip) abort cleanly.
+    wd_spike = TrainingWatchdog(grad_clip=1.0, spike_limit=20, spike_multiplier=5.0)
+    for s in range(20):
+        wd_spike.check_step(step=s, loss=1.0, grad_norm=6.0)
+    with pytest.raises(TrainingAbortError, match="Consecutive gradient spikes"):
+        wd_spike.check_step(step=20, loss=1.0, grad_norm=6.0)
+
+    # Counter resets cleanly on a non-spike step (even if still clipped <= 5.0 * grad_clip).
+    wd_reset = TrainingWatchdog(grad_clip=1.0, spike_limit=20, spike_multiplier=5.0)
     for s in range(15):
-        wd_reset.check_step(step=s, loss=1.0, grad_norm=2.0)
-    wd_reset.check_step(step=15, loss=1.0, grad_norm=0.5)
+        wd_reset.check_step(step=s, loss=1.0, grad_norm=6.0)
+    wd_reset.check_step(step=15, loss=1.0, grad_norm=2.5)
     assert wd_reset.consecutive_spikes == 0
 
     # 3. Fake-clock BudgetExceededError triggers emergency checkpoint in Stage1Trainer
