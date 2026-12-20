@@ -1,0 +1,46 @@
+# === Python / uv / Tooling ===
+.venv/
+.venv*/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.torch_inductor_cache/
+triton_cache/
+
+# === Research Local-Only Binaries & Scratch (NEVER commit third-party PDFs!) ===
+research/pdfs/
+research/updates/*/pdfs/
+research/manual_sources/
+research/digest_parts/
+
+# === Large Data, Binary Shards & Model Checkpoints ===
+data/
+shards/
+checkpoints/
+wandb/
+*.pt
+*.pth
+*.safetensors
+*.gguf
+*.bin
+*.parquet
+*.arrow
+*.tar
+*.tar.gz
+*.zip
+
+# === Secrets & API Keys (NEVER commit!) ===
+.env
+.env.*
+*.key
+*.pem
+secrets.*
+
+# === OS / IDE Noise ===
+.DS_Store
+Thumbs.db
+*.tmp
+*.swp

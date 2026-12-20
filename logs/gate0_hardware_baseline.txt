@@ -1,0 +1,73 @@
+========================================================================
+1. SYSTEM, OS, CPU, RAM & DISK (GATE 0 — v2.1)
+========================================================================
+OS / Kernel  : Linux 6.18.58.1-microsoft-standard-WSL2 (WSL2=True)
+Python       : 3.12.3 (/home/vihaan/tiny-llm-lab/.venv/bin/python)
+CPU Cores    : 8 logical threads
+CPU Model    : Intel(R) Core(TM) i5-10300H CPU @ 2.50GHz
+Memory (WSL) :
+total        used        free      shared  buff/cache   available
+Mem:            11Gi       524Mi        10Gi       4.1Mi       732Mi        11Gi
+Swap:          4.0Gi          0B       4.0Gi
+Disk (cwd)   : Free=1018.2 GB / Total=1081.1 GB
+
+========================================================================
+2. TOOLCHAIN & NVIDIA-SMI
+========================================================================
+  git       : /usr/bin/git
+  uv        : /home/vihaan/.local/bin/uv
+  modal     : not installed
+  nvcc      : not installed
+  ollama    : not installed
+  llama-cli : not installed
+
+nvidia-smi:
+name, driver_version, memory.total [MiB], memory.free [MiB], pcie.link.gen.max, pcie.link.width.max, pcie.link.gen.current, pcie.link.width.current
+NVIDIA GeForce GTX 1650 Ti, 610.91, 4096 MiB, 3790 MiB, 3, 16, 3, 16
+
+========================================================================
+3. PYTORCH, CUDA, SM75 KERNELS, TRITON & COMPUTE BENCH
+========================================================================
+PyTorch      : 2.14.1+cu130 | CUDA compiled: 13.0 | CUDA avail: True
+  pkg triton       : installed (3.8.0)
+  pkg flash_attn   : not installed
+  pkg fla          : not installed
+  pkg lm_eval      : not installed
+  pkg pytest       : installed (9.2.0)
+GPU          : NVIDIA GeForce GTX 1650 Ti | Compute Cap: sm_75 | SMs: 16
+VRAM (PyTorch): Free=3.451 GB / Total=4.295 GB | BF16 native=True
+
+[GEMM 2048x2048 Throughput]
+  FP32: 10.120 ms |  1.70 TFLOP/s
+  FP16: 39.956 ms |  0.43 TFLOP/s
+  BF16: 10.504 ms |  1.64 TFLOP/s
+
+[SDPA Backends on sm_75 (B=2, Q=12, KV=3 GQA, T=512, D=64, FP16)]
+  SDPA FLASH      (enable_gqa=True): UNSUPPORTED (No available kernel. Aborting execution.)
+  SDPA EFFICIENT  (enable_gqa=True): OK (1.472 ms)
+  SDPA MATH       (enable_gqa=True): OK (2.661 ms)
+
+[torch.compile / Triton Smoke Check on sm_75]
+  torch.compile on sm_75: FAILED (RuntimeError: Failed to find C compiler. Please specify via CC environment variable or set triton.kn)
+
+========================================================================
+4. ENGRAM HOST-RAM -> GPU PCIe PREFETCH vs 2-LAYER PRELUDE COMPUTE
+========================================================================
+  2-Layer Prelude GEMMs [Decode (B=1, T=1)    ]:   2.489 ms ( 2489.1 us)
+  2-Layer Prelude GEMMs [Prefill (B=1, T=1024)]:  56.867 ms (56867.4 us)
+
+[Pinned Host-RAM -> GPU H2D Transfer (Engram Offload Probe)]
+  Engram Decode exact 1-tok (16x32 FP16 = 1 KB)  :  0.0208 ms (   20.8 us |  0.05 GB/s)
+  Engram Decode 12 KB                            :  0.0157 ms (   15.7 us |  0.78 GB/s)
+  Engram Decode 64 KB                            :  0.0163 ms (   16.3 us |  4.02 GB/s)
+  Engram Prefill 1024-tok (1 MB)                 :  0.0864 ms (   86.4 us | 12.13 GB/s)
+  Engram Prefill 12 MB                           :  0.9955 ms (  995.5 us | 12.64 GB/s)
+  Bulk PCIe Bandwidth (64 MB)                    :  5.3497 ms ( 5349.7 us | 12.54 GB/s)
+
+[Overlap Test: 2-Layer Prelude Prefill (T=1024) + 1 MB Exact Engram Copy]
+  Serial : 57.411 ms | Overlapped (2 streams): 57.497 ms | Speedup: 1.00x
+
+[Mapped Pinned Host Memory (UVA Zero-Copy) Check]
+  cudaHostAllocMapped (1 KB): rc_alloc=0, rc_getDevPtr=0, host=0x205114400, dev=0x205114400
+  Triton UVA read skipped   : Failed to find C compiler. Please specify via CC environment variable or set triton.knobs.
+========================================================================
