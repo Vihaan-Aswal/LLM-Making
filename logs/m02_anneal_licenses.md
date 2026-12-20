@@ -1,6 +1,6 @@
 # M02 Annealing Slices — Verbatim License & Provenance Audit
 
-> **Status:** `DRAFT — AWAITING HUMAN ADR-012 SIGN-OFF` (Do NOT treat as `LOCKED` until signed off.)
+> **Status:** `LOCKED (ADR-012a)` — Signed off 2026-12-20 (see `docs/02_CHANGE_CONTROL_AND_ADRS.md`).
 > **Audit Date:** 2026-12-20
 > **Method:** Hugging Face Hub REST API metadata + pinned-revision `README.md` inspection ONLY (zero bulk Parquet downloads locally).
 > **Hard Bans Verified Excluded:** `nvidia/Nemotron-ClimbMix` (`CC BY-NC 4.0`, `[U04]`), `HuggingFaceTB/stack-edu` (S3 `blob_id` pointers), and `HuggingFaceTB/smollm-corpus` config `python-edu` (S3 `blob_id` pointers).

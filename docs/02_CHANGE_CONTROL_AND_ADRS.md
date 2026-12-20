@@ -173,6 +173,18 @@ Monthly literature sweeps (`research/prompts/01_MONTHLY_DELTA_RESEARCH.md` → `
 - **Concrete Evidence:** Live Dec 17–20, 2026 primary HF cards (`meta-models/Muse-Glimmer-1.5-30B`, `mistralai/NemoChonk-Flash-422B-A24B-Preview` verbatim `LICENSE`), `dev.meta.ai/docs/muse-glimmer`, & AA v5.0.2/v5.1 standings.
 - **Files Updated:** `docs/02`, `docs/06`, `docs/08`.
 
+### ADR-012a — Stage 1 Annealing Slice Verbatim License Lock
+- **Status:** LOCKED
+- **Date:** 2026-12-20
+- **Decision:** Lock Stage 1 `M02` pretraining and cooldown data sources to the exact 4 pinned direct-text Parquet revisions audited in `logs/m02_anneal_licenses.md` and `configs/data_mix.yaml`:
+  1. `HuggingFaceFW/fineweb-edu` (`sample-10BT`, rev `87f09149ef4734204d70ed1d046ddc9ca3f2b8f9`, **`ODC-By v1.0`**) — train shards `000..012`, disjoint val shard `013`.
+  2. `HuggingFaceTB/finemath` (`finemath-4plus`, rev `e92b25a616738fe95dc186b64dfb19f9c8525594`, **`ODC-By v1.0`**).
+  3. `HuggingFaceTB/smollm-corpus` (`cosmopedia-v2`, rev `3ba9d605774198c5868892d7a8deda78031a781f`, **`ODC-By`** — **strictly excluding `python-edu`** S3-pointer config in the same repo).
+  4. `OpenCoder-LLM/opc-fineweb-code-corpus` (`default`, rev `9e8e48e666c226294d6f9e6c2e13f2c84c1c06f3`, **`MIT`**).
+  Explicitly **excluded** from `M02` default sharding: `smollm-corpus/python-edu` (S3 `blob_id` pointers), `HuggingFaceTB/stack-edu` (S3 pointers), `nvidia/Nemotron-ClimbMix` (`CC BY-NC 4.0`, `[U04]`), and `common-pile/stackv2_edu_filtered` (no repo-level SPDX tag, `.json.gz`, upstream license-laundering warning). Upstream CommonCrawl ToU applies to FineWeb/FineMath/opc-fineweb-code-corpus and is disclosed verbatim in the Model Card (`docs/01` §5).
+- **Concrete Evidence:** Verbatim HF Hub API metadata & README audit saved in `logs/m02_anneal_licenses.md`.
+- **Files Updated:** `docs/02_CHANGE_CONTROL_AND_ADRS.md`, `logs/m02_anneal_licenses.md`, `configs/data_mix.yaml`.
+
 ---
 
 ## 4. Pre-Registered Execution Gates (`STATUS: PENDING — LOCKED DURING BUILD`)
@@ -181,7 +193,7 @@ Monthly literature sweeps (`research/prompts/01_MONTHLY_DELTA_RESEARCH.md` → `
 | :--- | :---: | :--- |
 | **`ADR-010`** | `M07` (lean `P1–P4` + `P5a–d` + `P6` = `9` pilots) | Optimal AdamW LRs (`P1–P4` `{6e-4, 1.5e-3, 3e-3, 6e-3}`), symmetric Split-Muon sweep (`P5a–d` `{1.5e-3, 3e-3, 6e-3, 1.2e-2}`), and `Polar5` vs `NorMuon + NS5 + CWD` winner (`P6`) at winning `η_muon`. (`P8a`/`P8b` CUT to backlog per ADR-016.) |
 | **`ADR-011`** | `M09` (lean `P7a–b`) | Winning looped core transition (`P7a` `Loop-μP c_branch=1/3`, `L_unique=8` init vs. `P7b` `N_rec` `RMSNorm`, `c_branch=1.0`) verified `O(1)` norm under Muon. (`P7c`/`P7d` CUT per ADR-016.) |
-| **`ADR-012`** | `M15` (`M02`/`M15`) | Verbatim permissive license sign-off on Stage 1 annealing slices (`common-pile/stackv2_edu_filtered` / `opc-fineweb-code-corpus`, NO `stack-edu`) + formal Stage 1→2 Coding/Terminal domain & bonus-arm verdict. |
+| **`ADR-012`** | `M15` | Formal Stage 1→2 Coding/Terminal domain & bonus-arm verdict (Stage 1 annealing slice licenses already locked by **`ADR-012a`**). |
 | **`ADR-013`** | `M16` | Verbatim LICENSE sign-off (Apache-2.0 on `github.com/OpenBMB/MiniCPM`) + Stage 2 start (`MiniCPM5-2B-SFT`/`Midtrain` per ADR-020; `MiniCPM5-2B` as north-star baseline) & `llama.cpp`-first `sm_75` serving (`--min-p 0.0`, `MiniCPM5-2B-DSpark` benchmark per ADR-021; `EXL3` CUT). |
 
 ---

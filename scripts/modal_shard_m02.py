@@ -39,10 +39,14 @@ from src.train.modal_guards import (  # noqa: E402
 VOLUME_NAME = "tiny-llm-lab-data"
 VOLUME_MOUNT = "/vol"
 SHARDS_OUT_REMOTE = f"{VOLUME_MOUNT}/shards"
+SHARDS_SMOKE_OUT_REMOTE = f"{VOLUME_MOUNT}/shards_smoke"
 CPU_CORES = 8
 MEMORY_MIB = 16384
 TIMEOUT_S = 20 * 60
 MAX_JOB_USD = 0.25
+SMOKE_TOKENS = 1_000_000
+SMOKE_TIMEOUT_S = 300
+SMOKE_MAX_JOB_USD = 0.05
 
 
 def _iter_parquet_docs(
@@ -246,9 +250,78 @@ def build_modal_app():
         volume.commit()
         return summary
 
+    @app.function(
+        image=image,
+        **modal_safe_kwargs(
+            gpu=None,
+            cpu=CPU_CORES,
+            memory=MEMORY_MIB,
+            timeout=SMOKE_TIMEOUT_S,
+            max_containers=1,
+            min_containers=0,
+            scaledown_window=5,
+            retries=0,
+            volumes={VOLUME_MOUNT: volume},
+        ),
+    )
+    def shard_m02_smoke() -> dict[str, Any]:
+        sys.path.insert(0, "/app")
+        t0 = time.perf_counter()
+        rate = estimate_all_in_rate_per_sec(gpu=None, cpu=CPU_CORES, memory_mib=MEMORY_MIB)
+
+        def _commit_on_trip(elapsed_s: float, est_usd: float) -> None:
+            print(
+                f"[SMOKE WATCHDOG TRIP] elapsed={elapsed_s:.1f}s est=${est_usd:.4f}",
+                flush=True,
+            )
+            volume.commit()
+
+        watchdog = CostWatchdog(
+            max_job_usd=SMOKE_MAX_JOB_USD, rate_per_sec=rate, on_trip=_commit_on_trip
+        )
+        splits_cfg = yaml.safe_load(Path("/app/configs/data_splits.yaml").read_text())
+        mix_cfg = yaml.safe_load(Path("/app/configs/data_mix.yaml").read_text())
+        tok = verify_frozen_tokenizer(Path("/app/artifacts/tokenizer/tokenizer.json"))
+        pcfg = mix_cfg["pools"]["fineweb_val"]
+        val_parquets = [s["path"] for s in splits_cfg["val"]["shards"]]
+        docs = _iter_parquet_docs(
+            repo_id=pcfg["repo_id"],
+            revision=pcfg["revision"],
+            shard_paths=val_parquets,
+            text_column=pcfg["text_column"],
+            hf_cache_dir=Path("/tmp/hf_cache_m02_smoke"),
+            watchdog=watchdog,
+        )
+        manifest = write_pool_shards(
+            pool_name="fineweb_val",
+            doc_iterator=docs,
+            tokenizer=tok,
+            out_root=Path(SHARDS_SMOKE_OUT_REMOTE),
+            target_tokens=SMOKE_TOKENS,
+            tokens_per_shard=SMOKE_TOKENS,
+            repo_id=pcfg["repo_id"],
+            revision=pcfg["revision"],
+            license_id=pcfg["license"],
+            source_parquets=val_parquets,
+            on_shard_complete=lambda rec: print(
+                f"[smoke/fineweb_val] {rec['filename']}: {rec['token_count']:,} tok, "
+                f"{rec['doc_count']:,} docs, est=${watchdog.estimated_usd():.4f}",
+                flush=True,
+            ),
+        )
+        volume.commit()
+        return {
+            "smoke": True,
+            "out_root": SHARDS_SMOKE_OUT_REMOTE,
+            "total_tokens": manifest["total_tokens"],
+            "total_docs": manifest["total_docs"],
+            "elapsed_s": round(time.perf_counter() - t0, 2),
+            "estimated_usd": round(watchdog.estimated_usd(), 5),
+        }
+
     @app.local_entrypoint()
-    def entrypoint() -> None:
-        summary = shard_m02_remote.remote()
+    def entrypoint(smoke: bool = False) -> None:
+        summary = shard_m02_smoke.remote() if smoke else shard_m02_remote.remote()
         print(json.dumps(summary, indent=2))
 
     return app

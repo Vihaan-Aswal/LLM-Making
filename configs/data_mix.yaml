@@ -1,9 +1,9 @@
-# Proposed Stage 1 M02 Curriculum & Annealing Mix
-# STATUS: PROPOSED — AWAITING ADR-012 SIGN-OFF (See logs/m02_anneal_licenses.md)
+# Stage 1 M02 Curriculum & Annealing Mix
+# STATUS: LOCKED (ADR-012a) (See logs/m02_anneal_licenses.md & docs/02_CHANGE_CONTROL_AND_ADRS.md)
 # Hard Bans: NO nvidia/Nemotron-ClimbMix (CC BY-NC), NO HuggingFaceTB/stack-edu (S3 pointers),
-#            NO HuggingFaceTB/smollm-corpus python-edu (S3 pointers).
+#            NO HuggingFaceTB/smollm-corpus python-edu (S3 pointers), NO stackv2_edu_filtered.
 
-status: PROPOSED_AWAITING_ADR_012
+status: LOCKED_ADR_012a
 
 tokenizer:
   path: artifacts/tokenizer/tokenizer.json
