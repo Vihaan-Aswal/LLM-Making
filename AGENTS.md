@@ -35,7 +35,11 @@ Open-source (Apache-2.0) two-stage Tiny-LLM research & engineering suite:
   uv run pytest tests/test_<module>.py -q        # fast targeted test loop
   uv run pytest -m "not cloud" -q                # mandatory local gate before finishing any task
   uv run python scripts/laptop_probe.py          # local GPU/PCIe baseline re-check
+  uv run modal app list                          # check active Modal apps (dashboard: modal.com/apps)
+  uv run modal app stop <app-name>               # immediate Modal kill-switch
+  uv run modal volume ls                         # inspect persistent Modal volumes
   ```
+  *(Monitor live spend in `modal.com/apps` + **Usage & Billing**.)*
 
 ---
 
@@ -62,4 +66,5 @@ Open-source (Apache-2.0) two-stage Tiny-LLM research & engineering suite:
   - Use `bwrap`/`nsjail` + `.git` history scrub + separate read-only grading container (NEVER `docker run` inside Modal).
   - **Hard Bans:** `CC BY-NC` `Nemotron-ClimbMix`, `HuggingFaceTB/stack-edu` S3 pointers, closed APIs (`Muse`/`Gemini`/`GPT`/`Claude`), weak-teacher mixing, post-hoc PTQ `INT4` teachers, external OPD (`[P37]`), privileged-gold OPSD (`[P39]`), `W2` coding quant (`[P35]`), and `>10` static MCP schemas on `4 GB` VRAM.
   - **`llama.cpp` Serving:** Pass **`--min-p 0.0`** specifically for `MiniCPM5-2B` checkpoints to prevent repetition loops; keep peak VRAM `≤ 3.5 GiB`.
+- **Modal Cost Bans:** NEVER use `modal.Sandbox` for Stage 1 (`3×` CPU/RAM billing), `region=` pinning (`1.15×–1.75×` multiplier), `modal deploy` for one-off training jobs, or Modal Shared Endpoints / Model APIs (billed from request 1, excluded from Starter `$30` credits).
 - **Git Hygiene:** Check `git status` before every commit; NEVER commit `research/pdfs/`, `research/updates/*/pdfs/`, `research/manual_sources/`, `research/digest_parts/`, `.venv/`, datasets, checkpoints, or `.env`/secrets.
