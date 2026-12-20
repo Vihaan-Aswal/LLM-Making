@@ -79,14 +79,15 @@ def _file_sha256(path: Path) -> str:
     return h.hexdigest()
 
 
-def _load_verified_existing_shards(pool_dir: Path) -> tuple[list[dict[str, Any]], int]:
-    """Return verified completed shard records from manifest.json for idempotent resume."""
+def _load_verified_existing_shards(pool_dir: Path) -> tuple[list[dict[str, Any]], int, int]:
+    """Return (verified_shards, verified_tokens, verified_docs) for idempotent R_D=0 resume."""
     manifest_path = pool_dir / "manifest.json"
     if not manifest_path.exists():
-        return [], 0
+        return [], 0, 0
     existing = json.loads(manifest_path.read_text(encoding="utf-8"))
     verified: list[dict[str, Any]] = []
     verified_tokens = 0
+    verified_docs = 0
     for rec in existing.get("shards", []):
         if not rec.get("completed"):
             continue
@@ -99,7 +100,8 @@ def _load_verified_existing_shards(pool_dir: Path) -> tuple[list[dict[str, Any]]
             continue
         verified.append(rec)
         verified_tokens += int(rec["token_count"])
-    return verified, verified_tokens
+        verified_docs += int(rec["doc_count"])
+    return verified, verified_tokens, verified_docs
 
 
 def write_pool_shards(
@@ -116,16 +118,19 @@ def write_pool_shards(
     source_parquets: list[str] | None = None,
     eos_token_id: int = EOS_TOKEN_ID,
     on_shard_complete: Any | None = None,
+    encode_batch_size: int = 1024,
 ) -> dict[str, Any]:
     """Stream docs into little-endian uint16 .bin shards delimited by <|eos|>."""
     if target_tokens <= 0:
         raise ValueError(f"target_tokens must be > 0, got {target_tokens}")
     if tokens_per_shard <= 0:
         raise ValueError(f"tokens_per_shard must be > 0, got {tokens_per_shard}")
+    if encode_batch_size <= 0:
+        raise ValueError(f"encode_batch_size must be > 0, got {encode_batch_size}")
 
     pool_dir = Path(out_root) / pool_name
     pool_dir.mkdir(parents=True, exist_ok=True)
-    shards, tokens_written = _load_verified_existing_shards(pool_dir)
+    shards, tokens_written, verified_docs = _load_verified_existing_shards(pool_dir)
     shard_idx = len(shards)
     parquets_list = list(source_parquets or [])
 
@@ -181,29 +186,49 @@ def write_pool_shards(
         buf: list[np.ndarray] = []
         buf_tokens = 0
         buf_docs = 0
+        skipped_docs = 0
+        pending_docs: list[str] = []
 
+        def _consume_encoded_batch(docs_chunk: list[str]) -> bool:
+            nonlocal buf, buf_tokens, buf_docs, tokens_written
+            for enc in tokenizer.encode_batch(docs_chunk):
+                ids = enc.ids
+                if not ids:
+                    continue
+                arr_doc = np.empty(len(ids) + 1, dtype=UINT16_DTYPE)
+                arr_doc[:-1] = ids
+                arr_doc[-1] = eos_token_id
+                buf.append(arr_doc)
+                buf_tokens += int(arr_doc.size)
+                buf_docs += 1
+                tokens_written += int(arr_doc.size)
+
+                if buf_tokens >= tokens_per_shard:
+                    _flush_shard(buf, buf_docs)
+                    buf = []
+                    buf_tokens = 0
+                    buf_docs = 0
+
+                if tokens_written >= target_tokens:
+                    return True
+            return False
+
+        done = False
         for doc in doc_iterator:
             if not doc:
                 continue
-            ids = tokenizer.encode(doc).ids
-            if not ids:
+            if skipped_docs < verified_docs:
+                skipped_docs += 1
                 continue
-            arr_doc = np.empty(len(ids) + 1, dtype=UINT16_DTYPE)
-            arr_doc[:-1] = ids
-            arr_doc[-1] = eos_token_id
-            buf.append(arr_doc)
-            buf_tokens += int(arr_doc.size)
-            buf_docs += 1
-            tokens_written += int(arr_doc.size)
+            pending_docs.append(doc)
+            if len(pending_docs) >= encode_batch_size:
+                done = _consume_encoded_batch(pending_docs)
+                pending_docs = []
+                if done:
+                    break
 
-            if buf_tokens >= tokens_per_shard:
-                _flush_shard(buf, buf_docs)
-                buf = []
-                buf_tokens = 0
-                buf_docs = 0
-
-            if tokens_written >= target_tokens:
-                break
+        if not done and pending_docs:
+            _consume_encoded_batch(pending_docs)
 
         if buf:
             _flush_shard(buf, buf_docs)

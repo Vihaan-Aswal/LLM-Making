@@ -112,6 +112,74 @@ def test_uint16_roundtrip_eos_idempotent_resume_and_disjoint(tokenizer, tmp_path
 
 
 @pytest.mark.cpu
+def test_partial_resume_zero_duplicates_bit_identical(tokenizer, tmp_path: Path) -> None:
+    docs = [f"Doc {i}: testing zero-duplicate R_D=0 resume {i * 17}\n" for i in range(120)]
+
+    # Single-pass reference up to 450 tokens
+    ref_root = tmp_path / "ref"
+    ref_manifest = write_pool_shards(
+        pool_name="fineweb_train",
+        doc_iterator=iter(docs),
+        tokenizer=tokenizer,
+        out_root=ref_root,
+        target_tokens=450,
+        tokens_per_shard=100,
+        repo_id="test/repo",
+        revision="deadbeef",
+        license_id="ODC-By-1.0",
+        source_parquets=["train_000.parquet"],
+        encode_batch_size=8,
+    )
+    ref_ids = np.concatenate(
+        [
+            np.fromfile(ref_root / "fineweb_train" / rec["filename"], dtype=UINT16_DTYPE)
+            for rec in ref_manifest["shards"]
+        ]
+    )
+
+    # Split pass: write first >=200 tokens, then resume from the exact same iterator to 450 tokens
+    res_root = tmp_path / "res"
+    part1 = write_pool_shards(
+        pool_name="fineweb_train",
+        doc_iterator=iter(docs),
+        tokenizer=tokenizer,
+        out_root=res_root,
+        target_tokens=200,
+        tokens_per_shard=100,
+        repo_id="test/repo",
+        revision="deadbeef",
+        license_id="ODC-By-1.0",
+        source_parquets=["train_000.parquet"],
+        encode_batch_size=8,
+    )
+    assert part1["total_tokens"] < ref_manifest["total_tokens"]
+
+    part2 = write_pool_shards(
+        pool_name="fineweb_train",
+        doc_iterator=iter(docs),
+        tokenizer=tokenizer,
+        out_root=res_root,
+        target_tokens=450,
+        tokens_per_shard=100,
+        repo_id="test/repo",
+        revision="deadbeef",
+        license_id="ODC-By-1.0",
+        source_parquets=["train_000.parquet"],
+        encode_batch_size=8,
+    )
+    res_ids = np.concatenate(
+        [
+            np.fromfile(res_root / "fineweb_train" / rec["filename"], dtype=UINT16_DTYPE)
+            for rec in part2["shards"]
+        ]
+    )
+
+    assert part2["total_docs"] == ref_manifest["total_docs"]
+    assert part2["total_tokens"] == ref_manifest["total_tokens"]
+    assert np.array_equal(res_ids, ref_ids)
+
+
+@pytest.mark.cpu
 def test_doc_pos_targets_and_zero_cross_eos_attention() -> None:
     # Two packed documents separated by EOS=2:
     # doc0: [10, 11, 12, 2] | doc1: [20, 21, 2] | doc2: [30, 31]

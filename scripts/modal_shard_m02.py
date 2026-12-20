@@ -242,6 +242,7 @@ if modal is not None:
     )
     def shard_m02_remote() -> dict[str, Any]:
         sys.path.insert(0, "/app")
+        os.environ["TOKENIZERS_PARALLELISM"] = "true"
         rate = estimate_all_in_rate_per_sec(gpu=None, cpu=CPU_CORES, memory_mib=MEMORY_MIB)
 
         def _commit_on_trip(elapsed_s: float, est_usd: float) -> None:
@@ -282,6 +283,7 @@ if modal is not None:
     )
     def shard_m02_smoke() -> dict[str, Any]:
         sys.path.insert(0, "/app")
+        os.environ["TOKENIZERS_PARALLELISM"] = "true"
         t0 = time.perf_counter()
         rate = estimate_all_in_rate_per_sec(gpu=None, cpu=CPU_CORES, memory_mib=MEMORY_MIB)
 
