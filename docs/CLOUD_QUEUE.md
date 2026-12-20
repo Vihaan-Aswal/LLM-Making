@@ -30,6 +30,7 @@ Single source of truth for all pending Modal GPU/cloud runs while billing is pau
   - `M07`: `9` Gate-1 pilots (`P1–P4`, `P5a–d`, `P6`) + full `Arm 0` & `Arm 1` (`ADR-010`)
   - `M09`: `2` loop pilots (`P7a–b`) + full `Arm 2` (`Loop-LPT`, `configs/arm2_loop_lpt.yaml`, `ADR-011`)
   - `M11`: full `Arm 3` (`Dense + Engram`, `configs/arm3_dense_engram.yaml`) & `Arm 4` (`Hero Dual-Spine`, `configs/arm4_hero_dualspine.yaml`)
+  - Post-`M11` local `$0` audit: run `scripts/audit_quant_m12.py` locally on trained Arms `0, 2, 4` checkpoints (`RTN` vs `1-Step GPTQ` vs `Trajectory-GPTQ` + `[P38]` Settling Audit `t=1..6`, no `Marlin`).
 
 ---
 

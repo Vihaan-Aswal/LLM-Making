@@ -677,11 +677,20 @@ class LoopedTransformerLM(nn.Module):
         return_engram_telemetry: bool = False,
         return_diagnostics: bool = False,
         capture_c1_grads: list[tuple[int, int, torch.Tensor, torch.Tensor]] | None = None,
+        n_loops_override: int | None = None,
+        capture_recursion_states: list[torch.Tensor] | None = None,
     ) -> (
         tuple[torch.Tensor, torch.Tensor | None]
         | tuple[torch.Tensor, torch.Tensor | None, dict[str, Any]]
     ):
         bsz, seq_len = input_ids.shape  # [B, T]
+        effective_loops = (
+            self.config.n_loops if n_loops_override is None else int(n_loops_override)
+        )
+        if effective_loops < 1:
+            raise ValueError(f"n_loops_override must be >= 1, got {effective_loops}")
+        if n_loops_override is not None and kv_cache is not None:
+            raise ValueError("n_loops_override is not supported with kv_cache")
         if pos_id is None:
             offset = kv_cache.seq_pos if kv_cache is not None else 0
             pos_id = (
@@ -722,7 +731,7 @@ class LoopedTransformerLM(nn.Module):
         # Build shared LPT attention mask once per forward pass (reused across loops t >= 2).
         lpt_block_mask = None
         lpt_sdpa_mask = None
-        if kv_cache is None and self.config.n_loops >= 2:
+        if kv_cache is None and effective_loops >= 2:
             if self.config.attn_backend == "flex":
                 lpt_block_mask = _build_lpt_flex_block_mask(
                     bsz=bsz,
@@ -748,10 +757,12 @@ class LoopedTransformerLM(nn.Module):
         for core_idx, block in enumerate(self.core_blocks):
             x, c1 = block.forward_t1(x, pos_id=pos_id, doc_id=doc_id, kv_cache=kv_cache)
             c1_bank[core_idx] = c1
+        if capture_recursion_states is not None:
+            capture_recursion_states.append(x.detach().float())
         if return_diagnostics:
             recursion_rms.append(float(x.detach().float().pow(2).mean().sqrt().item()))
 
-        for loop_t in range(2, self.config.n_loops + 1):
+        for loop_t in range(2, effective_loops + 1):
             if self.n_rec is not None:
                 x = self.n_rec(x)  # P7b: dedicated inter-loop RMSNorm
             for core_idx, block in enumerate(self.core_blocks):
@@ -766,6 +777,8 @@ class LoopedTransformerLM(nn.Module):
                     lpt_sdpa_mask=lpt_sdpa_mask,
                     capture_c1_grads=capture_c1_grads,
                 )
+            if capture_recursion_states is not None:
+                capture_recursion_states.append(x.detach().float())
             if return_diagnostics:
                 recursion_rms.append(float(x.detach().float().pow(2).mean().sqrt().item()))
 
