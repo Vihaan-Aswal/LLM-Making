@@ -1,0 +1,82 @@
+{
+  "mode": "smoke_local",
+  "device": "NVIDIA GeForce GTX 1650 Ti",
+  "lm_eval_version": "0.4.13",
+  "tokenizer_sha256": "fe283e53ee35e6daad4e23d01d4fb0304ac3720aa7cfeaab4b8421ffb05c58fd",
+  "seeds": [
+    0,
+    1234,
+    1234,
+    1234
+  ],
+  "elapsed_s": 4.161,
+  "peak_vram_mib": 212.75,
+  "bpb": 3.304648,
+  "needle": {
+    "by_length": {
+      "192": {
+        "n_prompts": 4,
+        "mean_logprob": -41.1292,
+        "exact_match": 0.0,
+        "mean_distance_tokens": 170.5
+      },
+      "256": {
+        "n_prompts": 4,
+        "mean_logprob": -41.83487,
+        "exact_match": 0.0,
+        "mean_distance_tokens": 220.5
+      }
+    },
+    "overall_mean_logprob": -41.48203,
+    "overall_exact_match": 0.0,
+    "dist_gt_128_mean_logprob": -41.48203,
+    "dist_gt_128_exact_match": 0.0,
+    "n_dist_gt_128": 8
+  },
+  "factual_vs_manipulation": {
+    "factual": {
+      "n_prompts": 8,
+      "mean_logprob": -16.39149,
+      "greedy_exact_match": 0.0
+    },
+    "manipulation_by_task": {
+      "string_reversal": {
+        "n_prompts": 6,
+        "mean_logprob": -57.16646,
+        "greedy_exact_match": 0.0
+      },
+      "mod_arith": {
+        "n_prompts": 6,
+        "mean_logprob": -19.0116,
+        "greedy_exact_match": 0.0
+      },
+      "bracket_match": {
+        "n_prompts": 6,
+        "mean_logprob": -20.8247,
+        "greedy_exact_match": 0.0
+      }
+    },
+    "manipulation_mean_logprob": -32.33425,
+    "manipulation_mean_exact_match": 0.0
+  },
+  "engram_unplug_ablation": {
+    "plugged": {
+      "bpb": 3.304648,
+      "factual_mean_logprob": -16.39149,
+      "manipulation_mean_logprob": -32.33425,
+      "needle_mean_logprob": -41.48203
+    },
+    "unplugged": {
+      "bpb": 3.326686,
+      "factual_mean_logprob": -16.41148,
+      "manipulation_mean_logprob": -32.42432,
+      "needle_mean_logprob": -42.41695
+    },
+    "delta": {
+      "bpb": 0.022038,
+      "factual_mean_logprob": -0.01999,
+      "manipulation_mean_logprob": -0.09007,
+      "needle_mean_logprob": -0.93492
+    }
+  }
+}

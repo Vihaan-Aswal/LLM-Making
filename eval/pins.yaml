@@ -1,0 +1,70 @@
+schema_version: '1.0'
+lm_eval:
+  package: lm-eval
+  version: 0.4.13
+  note: PyPI wheel installed via uv add (torch==2.14.1+cu130 preserved)
+tokenizer:
+  path: artifacts/tokenizer/tokenizer.json
+  sha256: fe283e53ee35e6daad4e23d01d4fb0304ac3720aa7cfeaab4b8421ffb05c58fd
+  vocab_size: 16384
+  pad_token_id: 0
+  bos_token_id: 1
+  eos_token_id: 2
+seeds:
+- 0
+- 1234
+- 1234
+- 1234
+seed_labels:
+- random
+- numpy
+- torch
+- fewshot
+chance_adjusted_formula: clip((S - chance) / (1 - chance), 0.0, 1.0)
+primary_metrics:
+- held_out_bpb
+- lambada_openai
+- lambada_standard
+- hellaswag
+- needle_recall_2k_8k
+- factual_vs_manipulation
+- engram_unplug_ablation
+primary_lm_eval_tasks:
+- task: lambada_openai
+  yaml_rel_path: tasks/lambada/lambada_openai.yaml
+  yaml_sha256: 96dee2fe378666b6b5411958a25ad5c83f5b43eb6b3c830f4b0fd485f9adb6a5
+- task: lambada_standard
+  yaml_rel_path: tasks/lambada/lambada_standard.yaml
+  yaml_sha256: 68c54b04b75b203d7bddd97ad58352a6393fbba1ebffa3249ba692ae0a0d9d3a
+- task: hellaswag
+  yaml_rel_path: tasks/hellaswag/hellaswag.yaml
+  yaml_sha256: e9ef8ac3fed02bf283777d946ae76cbf906152e9c92533c9794e5a9dad78d1cf
+appendix_mc_tasks:
+- task: openbookqa
+  yaml_rel_path: tasks/openbookqa/openbookqa.yaml
+  yaml_sha256: 13ac2df0c7d5f73e5a12dccc704048ca28b8123980fa0b8258eef937284f4735
+  chance: 0.25
+- task: winogrande
+  yaml_rel_path: tasks/winogrande/default.yaml
+  yaml_sha256: 7a73c28f1c760f1f54b4185f21f8df5927c1fe7278a8520f38ee03cc7f40d9e7
+  chance: 0.5
+- task: piqa
+  yaml_rel_path: tasks/piqa/piqa.yaml
+  yaml_sha256: e874f7956ccac325b888d4a5dc600bad867b79fba2bd358fe8761ab8263270fb
+  chance: 0.5
+- task: arc_challenge
+  yaml_rel_path: tasks/arc/arc_challenge.yaml
+  yaml_sha256: 682621c26ae24b1065a2d732460a55a8ef2b9f2544574431666c9309a9efd7bd
+  chance: 0.25
+- task: arc_easy
+  yaml_rel_path: tasks/arc/arc_easy.yaml
+  yaml_sha256: 96da1d9efe1df88659481cedc13985cb347dc068554a2eae561303fa39bfab3f
+  chance: 0.25
+- task: sciq
+  yaml_rel_path: tasks/sciq/sciq.yaml
+  yaml_sha256: d0409dc9466fed64e908c45111489a73c4a004d6af9a968dc5d85228823696de
+  chance: 0.25
+- task: boolq
+  yaml_rel_path: tasks/super_glue/boolq/default.yaml
+  yaml_sha256: 1956532a93f62ed476665d09a4b8c19e701534433bcdc4b56cd6f867876a47de
+  chance: 0.5
