@@ -29,7 +29,7 @@ Single source of truth for all pending Modal GPU/cloud runs while billing is pau
 - [ ] **4. Future Stage 1 Runs (Pending Local Build & Above Gates):**
   - `M07`: `9` Gate-1 pilots (`P1–P4`, `P5a–d`, `P6`) + full `Arm 0` & `Arm 1` (`ADR-010`)
   - `M09`: `2` loop pilots (`P7a–b`) + full `Arm 2` (`Loop-LPT`, `configs/arm2_loop_lpt.yaml`, `ADR-011`)
-  - `M11`: full `Arm 3` (`Dense + Engram`) & `Arm 4` (`Hero Dual-Spine`)
+  - `M11`: full `Arm 3` (`Dense + Engram`, `configs/arm3_dense_engram.yaml`) & `Arm 4` (`Hero Dual-Spine`, `configs/arm4_hero_dualspine.yaml`)
 
 ---
 

@@ -19,6 +19,7 @@ import torch.nn as nn
 import torch.nn.functional as F
 
 from src.model.config import ModelConfig
+from src.model.engram import EngramDecodeHistory, EngramLayer
 from src.model.layers import (
     GroupedQueryAttention,
     RMSNorm,
@@ -521,6 +522,7 @@ class LoopedTransformerLM(nn.Module):
         self.prelude_blocks = nn.ModuleList(
             [TransformerBlock(config, layer_idx=i) for i in range(config.n_prelude)]
         )
+        self.engram: EngramLayer | None = EngramLayer(config) if config.use_engram else None
         self.core_blocks = nn.ModuleList(
             [LoopedCoreBlock(config, core_idx=i) for i in range(config.n_shared_core)]
         )
@@ -644,6 +646,23 @@ class LoopedTransformerLM(nn.Module):
         x = x + block.c_branch * block.mlp(block.mlp_norm(x))
         return x
 
+    def make_engram_history(
+        self,
+        *,
+        batch_size: int,
+        dtype: torch.dtype | None = None,
+        device: torch.device | str | None = None,
+    ) -> EngramDecodeHistory:
+        dt = dtype if dtype is not None else self.wte.weight.dtype
+        dev = device if device is not None else self.wte.weight.device
+        return EngramDecodeHistory.create(
+            batch_size=batch_size,
+            d_model=self.config.d_model,
+            eos_token_id=self.config.engram_eos_token_id,
+            dtype=dt,
+            device=dev,
+        )
+
     def forward(
         self,
         input_ids: torch.Tensor,
@@ -652,6 +671,10 @@ class LoopedTransformerLM(nn.Module):
         doc_id: torch.Tensor | None = None,
         targets: torch.Tensor | None = None,
         kv_cache: LPTKVCache | None = None,
+        engram_history: EngramDecodeHistory | None = None,
+        unplug_engram: bool = False,
+        engram_offload: object | None = None,
+        return_engram_telemetry: bool = False,
         return_diagnostics: bool = False,
         capture_c1_grads: list[tuple[int, int, torch.Tensor, torch.Tensor]] | None = None,
     ) -> (
@@ -683,6 +706,18 @@ class LoopedTransformerLM(nn.Module):
                 )
             else:
                 x = block(x, pos_id=pos_id, doc_id=doc_id)
+
+        # Layer-2 Engram injection immediately after Prelude (Arm 4 Hero, ADR-006).
+        if self.engram is not None:
+            x = self.engram(
+                x,
+                input_ids=input_ids,
+                doc_id=doc_id,
+                history=engram_history,
+                unplug=unplug_engram,
+                offload_table=engram_offload,
+                return_telemetry=return_engram_telemetry,
+            )
 
         # Build shared LPT attention mask once per forward pass (reused across loops t >= 2).
         lpt_block_mask = None
@@ -789,7 +824,15 @@ class LoopedTransformerLM(nn.Module):
         )
         n_rec_params = self.n_rec.weight.numel() if self.n_rec is not None else 0
         final_norm = self.final_norm.weight.numel()
+        engram_table_params = self.engram.e_flat.weight.numel() if self.engram is not None else 0
+        engram_proj_params = (
+            sum(p.numel() for p in self.engram.parameters()) - engram_table_params
+            if self.engram is not None
+            else 0
+        )
         total_unique = sum(p.numel() for p in self.parameters())
+        gpu_backbone = total_unique - engram_table_params - engram_proj_params
+        gpu_total = gpu_backbone + engram_proj_params
         n_unique = self.config.n_unique_layers
         per_layer = (attn_proj + qk_norm + mlp + block_norms) // n_unique
         return {
@@ -802,6 +845,10 @@ class LoopedTransformerLM(nn.Module):
             "final_norm": final_norm,
             "per_layer": per_layer,
             "n_unique_layers": n_unique,
-            "non_emb": total_unique - wte,
+            "non_emb": gpu_backbone - wte,
+            "gpu_backbone": gpu_backbone,
+            "gpu_engram_proj": engram_proj_params,
+            "gpu_total": gpu_total,
+            "engram_table_params": engram_table_params,
             "total_unique": total_unique,
         }

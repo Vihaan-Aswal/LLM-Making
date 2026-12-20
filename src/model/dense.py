@@ -13,6 +13,7 @@ import torch.nn as nn
 import torch.nn.functional as F
 
 from src.model.config import ModelConfig
+from src.model.engram import EngramDecodeHistory, EngramLayer
 from src.model.layers import KVCache, RMSNorm, TransformerBlock
 
 
@@ -26,6 +27,7 @@ class DenseTransformerLM(nn.Module):
         self.blocks = nn.ModuleList(
             [TransformerBlock(config, layer_idx=i) for i in range(config.n_layers)]
         )
+        self.engram: EngramLayer | None = EngramLayer(config) if config.use_engram else None
         self.final_norm = RMSNorm(config.d_model, eps=config.rms_eps)
         self._init_weights()
 
@@ -67,6 +69,23 @@ class DenseTransformerLM(nn.Module):
             device=dev,
         )
 
+    def make_engram_history(
+        self,
+        *,
+        batch_size: int,
+        dtype: torch.dtype | None = None,
+        device: torch.device | str | None = None,
+    ) -> EngramDecodeHistory:
+        dt = dtype if dtype is not None else self.wte.weight.dtype
+        dev = device if device is not None else self.wte.weight.device
+        return EngramDecodeHistory.create(
+            batch_size=batch_size,
+            d_model=self.config.d_model,
+            eos_token_id=self.config.engram_eos_token_id,
+            dtype=dt,
+            device=dev,
+        )
+
     def forward(
         self,
         input_ids: torch.Tensor,
@@ -75,6 +94,10 @@ class DenseTransformerLM(nn.Module):
         doc_id: torch.Tensor | None = None,
         targets: torch.Tensor | None = None,
         kv_cache: KVCache | None = None,
+        engram_history: EngramDecodeHistory | None = None,
+        unplug_engram: bool = False,
+        engram_offload: object | None = None,
+        return_engram_telemetry: bool = False,
     ) -> tuple[torch.Tensor, torch.Tensor | None]:
         bsz, seq_len = input_ids.shape  # [B, T]
         if pos_id is None:
@@ -86,7 +109,17 @@ class DenseTransformerLM(nn.Module):
             )  # [B, T]
 
         x = self.wte(input_ids)  # [B, T, d_model]
-        for block in self.blocks:
+        for layer_idx, block in enumerate(self.blocks):
+            if self.engram is not None and layer_idx == self.config.engram_layer_idx:
+                x = self.engram(
+                    x,
+                    input_ids=input_ids,
+                    doc_id=doc_id,
+                    history=engram_history,
+                    unplug=unplug_engram,
+                    offload_table=engram_offload,
+                    return_telemetry=return_engram_telemetry,
+                )
             x = block(x, pos_id=pos_id, doc_id=doc_id, kv_cache=kv_cache)
 
         if kv_cache is not None:
@@ -126,7 +159,15 @@ class DenseTransformerLM(nn.Module):
             b.attn_norm.weight.numel() + b.mlp_norm.weight.numel() for b in self.blocks
         )
         final_norm = self.final_norm.weight.numel()
+        engram_table_params = self.engram.e_flat.weight.numel() if self.engram is not None else 0
+        engram_proj_params = (
+            sum(p.numel() for p in self.engram.parameters()) - engram_table_params
+            if self.engram is not None
+            else 0
+        )
         total_unique = sum(p.numel() for p in self.parameters())
+        gpu_backbone = total_unique - engram_table_params - engram_proj_params
+        gpu_total = gpu_backbone + engram_proj_params
         per_layer = (attn_proj + qk_norm + mlp + block_norms) // self.config.n_layers
         return {
             "wte": wte,
@@ -136,6 +177,10 @@ class DenseTransformerLM(nn.Module):
             "block_norms": block_norms,
             "final_norm": final_norm,
             "per_layer": per_layer,
-            "non_emb": total_unique - wte,
+            "non_emb": gpu_backbone - wte,
+            "gpu_backbone": gpu_backbone,
+            "gpu_engram_proj": engram_proj_params,
+            "gpu_total": gpu_total,
+            "engram_table_params": engram_table_params,
             "total_unique": total_unique,
         }

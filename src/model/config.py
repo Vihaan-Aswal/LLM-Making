@@ -11,6 +11,32 @@ from typing import Literal
 AttnBackend = Literal["sdpa", "flex"]
 LoopTransition = Literal["loop_mup", "n_rec"]
 
+# Locked Arm 3 / Arm 4 prime moduli (docs/04 §4.1): 2,097,418 + 2,098,290 = 4,195,708 rows.
+ENGRAM_PRIMES_N2: tuple[int, ...] = (
+    262139,
+    262147,
+    262151,
+    262153,
+    262187,
+    262193,
+    262217,
+    262231,
+)
+ENGRAM_PRIMES_N3: tuple[int, ...] = (
+    262237,
+    262253,
+    262261,
+    262271,
+    262303,
+    262313,
+    262321,
+    262331,
+)
+
+# Small prime moduli for fast local CPU / sm_75 unit tests.
+TOY_ENGRAM_PRIMES_N2: tuple[int, ...] = (1009, 1013, 1019, 1021, 1031, 1033, 1039, 1049)
+TOY_ENGRAM_PRIMES_N3: tuple[int, ...] = (1051, 1061, 1063, 1069, 1087, 1091, 1093, 1097)
+
 
 @dataclass(frozen=True)
 class ModelConfig:
@@ -39,6 +65,12 @@ class ModelConfig:
     lpt_window: int = 128
     loop_transition: LoopTransition = "loop_mup"
     core_c_branch: float = 1.0
+    use_engram: bool = False
+    engram_layer_idx: int = 2
+    engram_d_emb: int = 32
+    engram_primes_n2: tuple[int, ...] = ENGRAM_PRIMES_N2
+    engram_primes_n3: tuple[int, ...] = ENGRAM_PRIMES_N3
+    engram_eos_token_id: int = 2
 
     def __post_init__(self) -> None:
         if self.n_q_heads * self.d_head != self.d_model:
@@ -222,4 +254,100 @@ def toy_loop_config(
         lpt_window=lpt_window,
         loop_transition=loop_transition,
         core_c_branch=core_c_branch,
+    )
+
+
+def arm3_dense_engram_config(*, attn_backend: AttnBackend = "sdpa") -> ModelConfig:
+    """Locked Arm 3 Dense + Layer-2 Engram (112,492,544 GPU + 134,262,656 table, ADR-006)."""
+    return ModelConfig(
+        vocab_size=16_384,
+        n_layers=16,
+        d_model=768,
+        d_ff=2048,
+        n_q_heads=12,
+        n_kv_heads=3,
+        d_head=64,
+        partial_rotary_factor=0.25,
+        rope_theta=100_000.0,
+        rms_eps=1e-6,
+        tie_word_embeddings=True,
+        c_branch=1.0,
+        init_std=0.02,
+        init_depth=16,
+        attn_backend=attn_backend,
+        use_engram=True,
+        engram_layer_idx=2,
+        engram_d_emb=32,
+        engram_primes_n2=ENGRAM_PRIMES_N2,
+        engram_primes_n3=ENGRAM_PRIMES_N3,
+    )
+
+
+def arm4_hero_config(
+    loop_transition: LoopTransition = "loop_mup",
+    *,
+    attn_backend: AttnBackend = "sdpa",
+    lpt_window: int = 128,
+) -> ModelConfig:
+    """Locked Arm 4 Hero Dual-Spine (62,934,016 P7a / 62,934,784 P7b GPU + 134,262,656 table)."""
+    base = arm2_loop_config(
+        loop_transition=loop_transition, attn_backend=attn_backend, lpt_window=lpt_window
+    )
+    return ModelConfig(
+        **{
+            **base.__dict__,
+            "use_engram": True,
+            "engram_layer_idx": 2,
+            "engram_d_emb": 32,
+            "engram_primes_n2": ENGRAM_PRIMES_N2,
+            "engram_primes_n3": ENGRAM_PRIMES_N3,
+        }
+    )
+
+
+def toy_engram_config(*, attn_backend: AttnBackend = "sdpa") -> ModelConfig:
+    """Fast local sm_75 Dense + Layer-2 Engram preset with small prime tables."""
+    return ModelConfig(
+        vocab_size=16_384,
+        n_layers=4,
+        d_model=256,
+        d_ff=768,
+        n_q_heads=4,
+        n_kv_heads=1,
+        d_head=64,
+        partial_rotary_factor=0.25,
+        rope_theta=100_000.0,
+        rms_eps=1e-6,
+        tie_word_embeddings=True,
+        c_branch=1.0,
+        init_std=0.02,
+        init_depth=4,
+        attn_backend=attn_backend,
+        use_engram=True,
+        engram_layer_idx=2,
+        engram_d_emb=32,
+        engram_primes_n2=TOY_ENGRAM_PRIMES_N2,
+        engram_primes_n3=TOY_ENGRAM_PRIMES_N3,
+    )
+
+
+def toy_hero_config(
+    loop_transition: LoopTransition = "loop_mup",
+    *,
+    attn_backend: AttnBackend = "sdpa",
+    lpt_window: int = 128,
+) -> ModelConfig:
+    """Fast local sm_75 Looped + Engram preset (Engram after 1-layer toy prelude)."""
+    base = toy_loop_config(
+        loop_transition=loop_transition, attn_backend=attn_backend, lpt_window=lpt_window
+    )
+    return ModelConfig(
+        **{
+            **base.__dict__,
+            "use_engram": True,
+            "engram_layer_idx": 1,
+            "engram_d_emb": 32,
+            "engram_primes_n2": TOY_ENGRAM_PRIMES_N2,
+            "engram_primes_n3": TOY_ENGRAM_PRIMES_N3,
+        }
     )

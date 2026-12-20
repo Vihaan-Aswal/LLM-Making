@@ -1,0 +1,72 @@
+{
+  "device": "NVIDIA GeForce GTX 1650 Ti",
+  "table_rows": 4195708,
+  "d_emb": 32,
+  "prelude_dtype": "float32",
+  "warmup": 10,
+  "iters": 50,
+  "workloads": {
+    "decode_T1": {
+      "seq_len": 1,
+      "prelude_2L_ms": 3.7485,
+      "pinned_h2d_fp16": {
+        "host_ram_mib": 256.09,
+        "vram_bytes": 0,
+        "serial_ms": 3.8687,
+        "overlap_ms": 4.1986,
+        "speedup": 0.921
+      },
+      "pinned_h2d_int8": {
+        "host_ram_mib": 136.05,
+        "vram_bytes": 0,
+        "serial_ms": 4.0044,
+        "overlap_ms": 5.1896,
+        "speedup": 0.772
+      },
+      "mapped_uva_triton_fp16": {
+        "host_ram_mib": 256.09,
+        "vram_bytes": 0,
+        "serial_ms": 3.7289,
+        "overlap_ms": 3.9509,
+        "speedup": 0.944
+      }
+    },
+    "prefill_T512": {
+      "seq_len": 512,
+      "prelude_2L_ms": 10.2728,
+      "pinned_h2d_fp16": {
+        "host_ram_mib": 256.09,
+        "vram_bytes": 0,
+        "serial_ms": 11.7066,
+        "overlap_ms": 11.898,
+        "speedup": 0.984
+      },
+      "pinned_h2d_int8": {
+        "host_ram_mib": 136.05,
+        "vram_bytes": 0,
+        "serial_ms": 11.557,
+        "overlap_ms": 11.246,
+        "speedup": 1.028
+      },
+      "mapped_uva_triton_fp16": {
+        "host_ram_mib": 256.09,
+        "vram_bytes": 0,
+        "serial_ms": 10.225,
+        "overlap_ms": 10.2601,
+        "speedup": 0.997
+      }
+    }
+  },
+  "gaterq": {
+    "sign_plane_mib": 16.01,
+    "scale_mib": 8.0,
+    "total_vram_mib": 24.01,
+    "host_ram_residual_mib": 136.05,
+    "lookup_1bit_T1_ms": 0.277,
+    "lookup_1bit_T512_ms": 0.3138,
+    "cos_1bit": 0.80453,
+    "cos_refined": 0.99999,
+    "mse_1bit": 0.35078,
+    "mse_refined": 1.3e-05
+  }
+}

@@ -28,7 +28,11 @@ from src.model import (
     LoopedTransformerLM,
     arm0_dense_config,
     arm2_loop_config,
+    arm3_dense_engram_config,
+    arm4_hero_config,
     toy_12m_config,
+    toy_engram_config,
+    toy_hero_config,
     toy_loop_config,
 )
 from src.optim import CPUTailEMA, WSDSchedule, build_optimizer
@@ -79,6 +83,18 @@ def build_model_from_config(cfg: TrainConfig) -> DenseTransformerLM | LoopedTran
         return LoopedTransformerLM(toy_loop_config("loop_mup", attn_backend=cfg.attn_backend))
     if cfg.model == "toy_loop_p7b":
         return LoopedTransformerLM(toy_loop_config("n_rec", attn_backend=cfg.attn_backend))
+    if cfg.model == "arm3_dense_engram":
+        return DenseTransformerLM(arm3_dense_engram_config(attn_backend=cfg.attn_backend))
+    if cfg.model == "arm4_hero_p7a":
+        return LoopedTransformerLM(arm4_hero_config("loop_mup", attn_backend=cfg.attn_backend))
+    if cfg.model == "arm4_hero_p7b":
+        return LoopedTransformerLM(arm4_hero_config("n_rec", attn_backend=cfg.attn_backend))
+    if cfg.model == "toy_engram":
+        return DenseTransformerLM(toy_engram_config(attn_backend=cfg.attn_backend))
+    if cfg.model == "toy_hero_p7a":
+        return LoopedTransformerLM(toy_hero_config("loop_mup", attn_backend=cfg.attn_backend))
+    if cfg.model == "toy_hero_p7b":
+        return LoopedTransformerLM(toy_hero_config("n_rec", attn_backend=cfg.attn_backend))
     raise ValueError(f"Unknown model preset: {cfg.model!r}")
 
 
