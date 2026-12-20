@@ -50,6 +50,7 @@ Open-source (Apache-2.0) two-stage Tiny-LLM research & engineering suite:
 3. **One Module + One Unit Test:** Keep diffs scoped; fix root causes instead of weakening assertions.
 4. **Zero Silent Drift:** To alter any locked parameter or architecture rule, **STOP**, show primary-source or empirical evidence, and draft an ADR (`docs/02`) first.
 5. **Zero Fabricated Metrics:** Every reported loss, VRAM, KV, or tok/s number must trace to an executed log (`logs/`) or be tagged `ANALYTIC / DERIVED`.
+6. **Layman Journal (Append-Only):** At the end of each completed milestone or major decision, append (via shell `>>`, NEVER read it) a brief, self-contained, plain-English entry to `/mnt/d/User-Vihaan/Desktop/tiny-llm-lab-journal.md` covering what was built, why key decisions were made, and what to learn from it.
 
 ---
 
