@@ -47,7 +47,7 @@ def test_profiler_csv_parser_and_kv_slope_math() -> None:
 
 
 @pytest.mark.sm75
-def test_profiler_toy_smoke_sm75() -> None:
+def test_profiler_toy_smoke_sm75(tmp_path: Path) -> None:
     if not torch.cuda.is_available():
         pytest.skip("CUDA unavailable")
 
@@ -57,7 +57,7 @@ def test_profiler_toy_smoke_sm75() -> None:
 
     from scripts.profile_sm75 import run_toy_smoke
 
-    out = REPO_ROOT / "logs" / "m14_toy_smoke.json"
+    out = tmp_path / "m14_toy_smoke.json"
     report = run_toy_smoke(out)
     assert report["weights_status"] == "arch_profile_untrained_init"
     assert report["batch_size"] == 1
