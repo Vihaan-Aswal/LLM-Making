@@ -10,7 +10,7 @@ Open-source (Apache-2.0) two-stage Tiny-LLM research & engineering suite:
 
 | When Touching | Authoritative Spec |
 | :--- | :--- |
-| Locked constants, scope, or proposing any change | `docs/02_CHANGE_CONTROL_AND_ADRS.md` (`ADR-001`–`ADR-021`) |
+| Locked constants, scope, or proposing any change | `docs/02_CHANGE_CONTROL_AND_ADRS.md` (`ADR-001`–`ADR-022`) |
 | `src/data/`, `src/model/`, `src/optim/` (Stage 1) | `docs/04_STAGE1_ARCHITECTURE_SPEC.md` |
 | `src/eval/`, `src/quant/`, `src/train/`, Modal configs | `docs/05_EXPERIMENTS_EVAL_AND_HARDWARE.md` |
 | `skills/`, `eval/chat_template.jinja`, Stage 2 data/sandbox | `docs/06_STAGE2_DATA_SKILLS_AND_FUNNEL.md` |
@@ -22,7 +22,7 @@ Open-source (Apache-2.0) two-stage Tiny-LLM research & engineering suite:
 ## 2. Single Active Root, Verified Silicon Facts & Commands
 
 - **Canonical Repo Root:** `/home/vihaan/tiny-llm-lab` (WSL2 Ubuntu 24.04 `ext4`, physically on `D:\WSL\Ubuntu\ext4.vhdx`, `11 GiB` RAM). Do NOT run ML tooling in Windows host Python or write caches/datasets/checkpoints (`UV_CACHE_DIR`, `HF_HOME`, `TORCH_HOME`, `TRITON_CACHE_DIR`) to `C:\`.
-- **Environment:** Python `3.12` via `uv` in `.venv` (installed now: `torch 2.14.1+cu130`, `triton 3.8.0`, `pytest`; add `tokenizers`/`datasets`/`numpy`/`modal`/`ruff` via `uv pip install` as milestones need them; `torch.compile`/Triton requires `gcc` via `sudo apt install build-essential`).
+- **Environment:** Python `3.12` via `uv` in `.venv` (managed in `pyproject.toml` + `uv.lock`; add runtime packages via `uv add` and dev tools via `uv add --dev` so `M15` stays reproducible; `torch.compile`/Triton requires `gcc` via `sudo apt install build-essential`).
 - **Verified Local GPU (`logs/gate0_hardware_baseline.txt`):** `GTX 1650 Ti` (`sm_75`, no Tensor Cores, **`3.451 GB`** usable PyTorch VRAM, PCIe Gen3 ×16 = `12.09 GB/s` bulk / `20.8 µs` per `1 KB` pinned copy):
   - **Prefer `FP32` (`1.68 TFLOP/s`) or `BF16` (`1.65 TFLOP/s`, half VRAM)—avoid `FP16` GEMMs (`0.43 TFLOP/s`, `3.84×` slower in Gate 0).** Zero FA4/Marlin/Tensor-Core assumptions.
   - SDPA: `FLASH` unsupported on `sm_75` → use `EFFICIENT` (`12Q/3KV` `enable_gqa=True` verified `1.455 ms`) or `MATH`.

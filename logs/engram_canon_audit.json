@@ -1,0 +1,973 @@
+{
+  "vocab_size": 16384,
+  "expected_vocab_size": 16384,
+  "unique_canon_ids": 14115,
+  "compression_ratio": 0.138489,
+  "merged_token_count": 2269,
+  "collision_group_count": 2134,
+  "case_collision_count": 2264,
+  "case_collision_rate": 0.138184,
+  "top_15_collision_groups": [
+    {
+      "canon_id": 689,
+      "canon_key": " ph",
+      "size": 4,
+      "tokens": [
+        " ph",
+        " Ph",
+        " pH",
+        " PH"
+      ],
+      "token_ids": [
+        744,
+        1450,
+        8266,
+        12538
+      ]
+    },
+    {
+      "canon_id": 235,
+      "canon_key": "he",
+      "size": 3,
+      "tokens": [
+        "he",
+        "He",
+        "HE"
+      ],
+      "token_ids": [
+        261,
+        3149,
+        3970
+      ]
+    },
+    {
+      "canon_id": 236,
+      "canon_key": "in",
+      "size": 3,
+      "tokens": [
+        "in",
+        "In",
+        "IN"
+      ],
+      "token_ids": [
+        262,
+        812,
+        2756
+      ]
+    },
+    {
+      "canon_id": 237,
+      "canon_key": "re",
+      "size": 3,
+      "tokens": [
+        "re",
+        "RE",
+        "Re"
+      ],
+      "token_ids": [
+        263,
+        3906,
+        5822
+      ]
+    },
+    {
+      "canon_id": 238,
+      "canon_key": " the",
+      "size": 3,
+      "tokens": [
+        " the",
+        " The",
+        " THE"
+      ],
+      "token_ids": [
+        264,
+        365,
+        5781
+      ]
+    },
+    {
+      "canon_id": 239,
+      "canon_key": "on",
+      "size": 3,
+      "tokens": [
+        "on",
+        "ON",
+        "On"
+      ],
+      "token_ids": [
+        265,
+        2861,
+        2895
+      ]
+    },
+    {
+      "canon_id": 242,
+      "canon_key": "at",
+      "size": 3,
+      "tokens": [
+        "at",
+        "AT",
+        "At"
+      ],
+      "token_ids": [
+        268,
+        2523,
+        3398
+      ]
+    },
+    {
+      "canon_id": 244,
+      "canon_key": "en",
+      "size": 3,
+      "tokens": [
+        "en",
+        "EN",
+        "En"
+      ],
+      "token_ids": [
+        270,
+        3386,
+        6229
+      ]
+    },
+    {
+      "canon_id": 248,
+      "canon_key": "is",
+      "size": 3,
+      "tokens": [
+        "is",
+        "IS",
+        "Is"
+      ],
+      "token_ids": [
+        274,
+        2823,
+        4125
+      ]
+    },
+    {
+      "canon_id": 250,
+      "canon_key": "it",
+      "size": 3,
+      "tokens": [
+        "it",
+        "It",
+        "IT"
+      ],
+      "token_ids": [
+        276,
+        1412,
+        3501
+      ]
+    },
+    {
+      "canon_id": 251,
+      "canon_key": "or",
+      "size": 3,
+      "tokens": [
+        "or",
+        "OR",
+        "Or"
+      ],
+      "token_ids": [
+        277,
+        2943,
+        7434
+      ]
+    },
+    {
+      "canon_id": 253,
+      "canon_key": "al",
+      "size": 3,
+      "tokens": [
+        "al",
+        "Al",
+        "AL"
+      ],
+      "token_ids": [
+        279,
+        2347,
+        3780
+      ]
+    },
+    {
+      "canon_id": 255,
+      "canon_key": "ed",
+      "size": 3,
+      "tokens": [
+        "ed",
+        "ED",
+        "Ed"
+      ],
+      "token_ids": [
+        281,
+        3461,
+        7856
+      ]
+    },
+    {
+      "canon_id": 256,
+      "canon_key": "an",
+      "size": 3,
+      "tokens": [
+        "an",
+        "An",
+        "AN"
+      ],
+      "token_ids": [
+        282,
+        1991,
+        2998
+      ]
+    },
+    {
+      "canon_id": 257,
+      "canon_key": " of",
+      "size": 3,
+      "tokens": [
+        " of",
+        " Of",
+        " OF"
+      ],
+      "token_ids": [
+        283,
+        3166,
+        5956
+      ]
+    }
+  ],
+  "leading_indent_audit": {
+    "probes": {
+      "space_2": {
+        "raw_repr": "'  '",
+        "tokens": [
+          "\u0120\u0120"
+        ],
+        "token_ids": [
+          6218
+        ],
+        "canon_ids": [
+          5576
+        ],
+        "single_token": true
+      },
+      "space_4": {
+        "raw_repr": "'    '",
+        "tokens": [
+          "\u0120\u0120",
+          "\u0120\u0120"
+        ],
+        "token_ids": [
+          6218,
+          6218
+        ],
+        "canon_ids": [
+          5576,
+          5576
+        ],
+        "single_token": false
+      },
+      "space_6": {
+        "raw_repr": "'      '",
+        "tokens": [
+          "\u0120\u0120",
+          "\u0120\u0120",
+          "\u0120\u0120"
+        ],
+        "token_ids": [
+          6218,
+          6218,
+          6218
+        ],
+        "canon_ids": [
+          5576,
+          5576,
+          5576
+        ],
+        "single_token": false
+      },
+      "space_8": {
+        "raw_repr": "'        '",
+        "tokens": [
+          "\u0120\u0120",
+          "\u0120\u0120",
+          "\u0120\u0120",
+          "\u0120\u0120"
+        ],
+        "token_ids": [
+          6218,
+          6218,
+          6218,
+          6218
+        ],
+        "canon_ids": [
+          5576,
+          5576,
+          5576,
+          5576
+        ],
+        "single_token": false
+      },
+      "tab_1": {
+        "raw_repr": "'\\t'",
+        "tokens": [
+          "\u0109"
+        ],
+        "token_ids": [
+          200
+        ],
+        "canon_ids": [
+          174
+        ],
+        "single_token": true
+      },
+      "tab_2": {
+        "raw_repr": "'\\t\\t'",
+        "tokens": [
+          "\u0109",
+          "\u0109"
+        ],
+        "token_ids": [
+          200,
+          200
+        ],
+        "canon_ids": [
+          174,
+          174
+        ],
+        "single_token": false
+      }
+    },
+    "distinct_indent_token_collisions": [],
+    "distinct_indented_line_collisions": [],
+    "all_distinct_zero_collapse": true
+  },
+  "code_symbol_collision_audit": {
+    "keyword_cross_collisions": [],
+    "symbol_cross_collisions": [],
+    "keywords_sampled": 26,
+    "symbols_sampled": 24,
+    "keywords": {
+      "def": {
+        "tokens": [
+          "d",
+          "ef"
+        ],
+        "canon_ids": [
+          38,
+          838
+        ],
+        "collision_group_members": []
+      },
+      "class": {
+        "tokens": [
+          "class"
+        ],
+        "canon_ids": [
+          12939
+        ],
+        "collision_group_members": [
+          "class",
+          "Class"
+        ]
+      },
+      "return": {
+        "tokens": [
+          "ret",
+          "urn"
+        ],
+        "canon_ids": [
+          1481,
+          867
+        ],
+        "collision_group_members": []
+      },
+      "if": {
+        "tokens": [
+          "if"
+        ],
+        "canon_ids": [
+          326
+        ],
+        "collision_group_members": [
+          "if",
+          "If",
+          "IF"
+        ]
+      },
+      "elif": {
+        "tokens": [
+          "el",
+          "if"
+        ],
+        "canon_ids": [
+          318,
+          326
+        ],
+        "collision_group_members": []
+      },
+      "else": {
+        "tokens": [
+          "el",
+          "se"
+        ],
+        "canon_ids": [
+          318,
+          289
+        ],
+        "collision_group_members": []
+      },
+      "for": {
+        "tokens": [
+          "for"
+        ],
+        "canon_ids": [
+          1899
+        ],
+        "collision_group_members": [
+          "For",
+          "for"
+        ]
+      },
+      "while": {
+        "tokens": [
+          "while"
+        ],
+        "canon_ids": [
+          3352
+        ],
+        "collision_group_members": [
+          "While",
+          "while"
+        ]
+      },
+      "import": {
+        "tokens": [
+          "im",
+          "port"
+        ],
+        "canon_ids": [
+          293,
+          1502
+        ],
+        "collision_group_members": []
+      },
+      "from": {
+        "tokens": [
+          "from"
+        ],
+        "canon_ids": [
+          4513
+        ],
+        "collision_group_members": [
+          "From",
+          "from"
+        ]
+      },
+      "try": {
+        "tokens": [
+          "t",
+          "ry"
+        ],
+        "canon_ids": [
+          54,
+          496
+        ],
+        "collision_group_members": []
+      },
+      "except": {
+        "tokens": [
+          "ex",
+          "cept"
+        ],
+        "canon_ids": [
+          1033,
+          859
+        ],
+        "collision_group_members": []
+      },
+      "with": {
+        "tokens": [
+          "with"
+        ],
+        "canon_ids": [
+          3314
+        ],
+        "collision_group_members": [
+          "With",
+          "with"
+        ]
+      },
+      "as": {
+        "tokens": [
+          "as"
+        ],
+        "canon_ids": [
+          271
+        ],
+        "collision_group_members": [
+          "as",
+          "As",
+          "AS"
+        ]
+      },
+      "True": {
+        "tokens": [
+          "T",
+          "rue"
+        ],
+        "canon_ids": [
+          54,
+          8016
+        ],
+        "collision_group_members": []
+      },
+      "False": {
+        "tokens": [
+          "F",
+          "alse"
+        ],
+        "canon_ids": [
+          40,
+          4982
+        ],
+        "collision_group_members": []
+      },
+      "None": {
+        "tokens": [
+          "N",
+          "one"
+        ],
+        "canon_ids": [
+          48,
+          526
+        ],
+        "collision_group_members": []
+      },
+      "and": {
+        "tokens": [
+          "and"
+        ],
+        "canon_ids": [
+          384
+        ],
+        "collision_group_members": [
+          "and",
+          "And",
+          "AND"
+        ]
+      },
+      "or": {
+        "tokens": [
+          "or"
+        ],
+        "canon_ids": [
+          251
+        ],
+        "collision_group_members": [
+          "or",
+          "OR",
+          "Or"
+        ]
+      },
+      "not": {
+        "tokens": [
+          "not"
+        ],
+        "canon_ids": [
+          1608
+        ],
+        "collision_group_members": [
+          "not",
+          "Not"
+        ]
+      },
+      "grep": {
+        "tokens": [
+          "g",
+          "rep"
+        ],
+        "canon_ids": [
+          41,
+          4178
+        ],
+        "collision_group_members": []
+      },
+      "head": {
+        "tokens": [
+          "head"
+        ],
+        "canon_ids": [
+          3236
+        ],
+        "collision_group_members": [
+          "head"
+        ]
+      },
+      "awk": {
+        "tokens": [
+          "aw",
+          "k"
+        ],
+        "canon_ids": [
+          759,
+          45
+        ],
+        "collision_group_members": []
+      },
+      "sed": {
+        "tokens": [
+          "s",
+          "ed"
+        ],
+        "canon_ids": [
+          53,
+          255
+        ],
+        "collision_group_members": []
+      },
+      "cat": {
+        "tokens": [
+          "cat"
+        ],
+        "canon_ids": [
+          13425
+        ],
+        "collision_group_members": [
+          "cat"
+        ]
+      },
+      "echo": {
+        "tokens": [
+          "e",
+          "cho"
+        ],
+        "canon_ids": [
+          39,
+          8871
+        ],
+        "collision_group_members": []
+      }
+    },
+    "symbols": {
+      "(": {
+        "tokens": [
+          "("
+        ],
+        "canon_ids": [
+          10
+        ],
+        "collision_group_members": [
+          "("
+        ]
+      },
+      ")": {
+        "tokens": [
+          ")"
+        ],
+        "canon_ids": [
+          11
+        ],
+        "collision_group_members": [
+          ")"
+        ]
+      },
+      "[": {
+        "tokens": [
+          "["
+        ],
+        "canon_ids": [
+          61
+        ],
+        "collision_group_members": [
+          "["
+        ]
+      },
+      "]": {
+        "tokens": [
+          "]"
+        ],
+        "canon_ids": [
+          63
+        ],
+        "collision_group_members": [
+          "]"
+        ]
+      },
+      "{": {
+        "tokens": [
+          "{"
+        ],
+        "canon_ids": [
+          67
+        ],
+        "collision_group_members": [
+          "{"
+        ]
+      },
+      "}": {
+        "tokens": [
+          "}"
+        ],
+        "canon_ids": [
+          69
+        ],
+        "collision_group_members": [
+          "}"
+        ]
+      },
+      ":": {
+        "tokens": [
+          ":"
+        ],
+        "canon_ids": [
+          28
+        ],
+        "collision_group_members": [
+          ":"
+        ]
+      },
+      ";": {
+        "tokens": [
+          ";"
+        ],
+        "canon_ids": [
+          29
+        ],
+        "collision_group_members": [
+          ";"
+        ]
+      },
+      "=": {
+        "tokens": [
+          "="
+        ],
+        "canon_ids": [
+          31
+        ],
+        "collision_group_members": [
+          "="
+        ]
+      },
+      "==": {
+        "tokens": [
+          "=="
+        ],
+        "canon_ids": [
+          13238
+        ],
+        "collision_group_members": [
+          "=="
+        ]
+      },
+      "!=": {
+        "tokens": [
+          "!",
+          "="
+        ],
+        "canon_ids": [
+          3,
+          31
+        ],
+        "collision_group_members": []
+      },
+      "<": {
+        "tokens": [
+          "<"
+        ],
+        "canon_ids": [
+          30
+        ],
+        "collision_group_members": [
+          "<"
+        ]
+      },
+      ">": {
+        "tokens": [
+          ">"
+        ],
+        "canon_ids": [
+          32
+        ],
+        "collision_group_members": [
+          ">"
+        ]
+      },
+      "<=": {
+        "tokens": [
+          "<",
+          "="
+        ],
+        "canon_ids": [
+          30,
+          31
+        ],
+        "collision_group_members": []
+      },
+      ">=": {
+        "tokens": [
+          ">",
+          "="
+        ],
+        "canon_ids": [
+          32,
+          31
+        ],
+        "collision_group_members": []
+      },
+      "+": {
+        "tokens": [
+          "+"
+        ],
+        "canon_ids": [
+          13
+        ],
+        "collision_group_members": [
+          "+"
+        ]
+      },
+      "-": {
+        "tokens": [
+          "-"
+        ],
+        "canon_ids": [
+          15
+        ],
+        "collision_group_members": [
+          "-"
+        ]
+      },
+      "*": {
+        "tokens": [
+          "*"
+        ],
+        "canon_ids": [
+          12
+        ],
+        "collision_group_members": [
+          "*"
+        ]
+      },
+      "/": {
+        "tokens": [
+          "/"
+        ],
+        "canon_ids": [
+          17
+        ],
+        "collision_group_members": [
+          "/"
+        ]
+      },
+      "|": {
+        "tokens": [
+          "|"
+        ],
+        "canon_ids": [
+          68
+        ],
+        "collision_group_members": [
+          "|"
+        ]
+      },
+      "&&": {
+        "tokens": [
+          "&",
+          "&"
+        ],
+        "canon_ids": [
+          8,
+          8
+        ],
+        "collision_group_members": []
+      },
+      "->": {
+        "tokens": [
+          "-",
+          ">"
+        ],
+        "canon_ids": [
+          15,
+          32
+        ],
+        "collision_group_members": []
+      },
+      "=>": {
+        "tokens": [
+          "=",
+          ">"
+        ],
+        "canon_ids": [
+          31,
+          32
+        ],
+        "collision_group_members": []
+      },
+      "--": {
+        "tokens": [
+          "--"
+        ],
+        "canon_ids": [
+          2233
+        ],
+        "collision_group_members": [
+          "--"
+        ]
+      }
+    }
+  },
+  "invalid_utf8_byte_tokens_count": 156,
+  "invalid_utf8_mapping_policy": "Keyed as ('bytes', raw_bytes) without U+FFFD replacement so each distinct partial-byte token keeps a unique non-colliding canonical ID.",
+  "invalid_utf8_sample_tokens": [
+    {
+      "id": 97,
+      "token": "\u00a1",
+      "bytes_hex": "a1"
+    },
+    {
+      "id": 98,
+      "token": "\u00a2",
+      "bytes_hex": "a2"
+    },
+    {
+      "id": 99,
+      "token": "\u00a3",
+      "bytes_hex": "a3"
+    },
+    {
+      "id": 100,
+      "token": "\u00a4",
+      "bytes_hex": "a4"
+    },
+    {
+      "id": 101,
+      "token": "\u00a5",
+      "bytes_hex": "a5"
+    },
+    {
+      "id": 102,
+      "token": "\u00a6",
+      "bytes_hex": "a6"
+    },
+    {
+      "id": 103,
+      "token": "\u00a7",
+      "bytes_hex": "a7"
+    },
+    {
+      "id": 104,
+      "token": "\u00a8",
+      "bytes_hex": "a8"
+    },
+    {
+      "id": 105,
+      "token": "\u00a9",
+      "bytes_hex": "a9"
+    },
+    {
+      "id": 106,
+      "token": "\u00aa",
+      "bytes_hex": "aa"
+    }
+  ]
+}

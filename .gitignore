@@ -17,9 +17,9 @@ research/manual_sources/
 research/digest_parts/
 
 # === Large Data, Binary Shards & Model Checkpoints ===
-data/
-shards/
-checkpoints/
+/data/
+/shards/
+/checkpoints/
 wandb/
 *.pt
 *.pth

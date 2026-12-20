@@ -1,0 +1,51 @@
+# Frozen Stage 1 FineWeb-Edu sample-10BT Parquet split manifest (M01 -> M02)
+# License: ODC-By v1.0 (Nemotron-ClimbMix is hard-banned per ADR-003 / [U04])
+# Boundary rule: ZERO shard or document overlap between train and val.
+
+dataset:
+  repo_id: HuggingFaceFW/fineweb-edu
+  subset: sample-10BT
+  revision: 87f09149ef4734204d70ed1d046ddc9ca3f2b8f9
+  license: ODC-By-1.0
+  text_column: text
+
+tokenizer_train:
+  target_utf8_bytes: 2000000000
+  source_split: train
+  # Streams exclusively from train.shards in order; never reads val.shards.
+
+train:
+  shards:
+    - path: sample/10BT/000_00000.parquet
+      bytes: 2152819114
+    - path: sample/10BT/001_00000.parquet
+      bytes: 2152222432
+    - path: sample/10BT/002_00000.parquet
+      bytes: 2151796315
+    - path: sample/10BT/003_00000.parquet
+      bytes: 2152437524
+    - path: sample/10BT/004_00000.parquet
+      bytes: 2152338550
+    - path: sample/10BT/005_00000.parquet
+      bytes: 2152189947
+    - path: sample/10BT/006_00000.parquet
+      bytes: 2152689867
+    - path: sample/10BT/007_00000.parquet
+      bytes: 2150686637
+    - path: sample/10BT/008_00000.parquet
+      bytes: 2151274846
+    - path: sample/10BT/009_00000.parquet
+      bytes: 2151913277
+    - path: sample/10BT/010_00000.parquet
+      bytes: 2152798864
+    - path: sample/10BT/011_00000.parquet
+      bytes: 2152323681
+    - path: sample/10BT/012_00000.parquet
+      bytes: 2152069689
+
+val:
+  # Reserved strictly for M02 25M-token held-out validation shard (and Stage 1 BPB eval).
+  reserved_target_tokens: 25000000
+  shards:
+    - path: sample/10BT/013_00000.parquet
+      bytes: 540632672

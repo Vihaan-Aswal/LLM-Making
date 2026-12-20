@@ -1,0 +1,44 @@
+[project]
+name = "tiny-llm-lab"
+version = "0.1.0"
+description = "Open-source (Apache-2.0) two-stage Tiny-LLM research & engineering suite"
+readme = "README.md"
+license = { text = "Apache-2.0" }
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "datasets>=5.2.0",
+    "numpy>=2.5.5",
+    "pyarrow>=26.0.1",
+    "tokenizers>=0.21,<1.0",
+    "torch==2.14.1",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+    "ruff>=0.17.8",
+]
+
+[[tool.uv.index]]
+name = "pytorch-cu130"
+url = "https://download.pytorch.org/whl/cu130"
+explicit = true
+
+[tool.uv.sources]
+torch = { index = "pytorch-cu130" }
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
+markers = [
+    "cpu: pure CPU unit tests (no GPU, no network)",
+    "sm75: local GTX 1650 Ti (sm_75) GPU probes (<= 3.5 GiB VRAM)",
+    "cloud: Modal H100/RTX PRO 6000 integration tests",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "W", "UP", "B"]
