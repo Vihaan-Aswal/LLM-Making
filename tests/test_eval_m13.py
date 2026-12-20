@@ -208,13 +208,13 @@ def test_probes_needle_2k_8k_factual_manip_and_unplug() -> None:
 
 
 @pytest.mark.sm75
-def test_eval_stage1_smoke_sm75() -> None:
+def test_eval_stage1_smoke_sm75(tmp_path: Path) -> None:
     if not torch.cuda.is_available():
         pytest.skip("CUDA unavailable")
 
     from scripts.eval_stage1 import run_smoke_local
 
-    out_path = REPO_ROOT / "logs" / "m13_eval_smoke.json"
+    out_path = tmp_path / "m13_eval_smoke.json"
     report = run_smoke_local(out_path)
     assert out_path.is_file()
     assert report["peak_vram_mib"] <= 3.2 * 1024

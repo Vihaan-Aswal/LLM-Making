@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import hashlib
 import json
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 from typing import Any, Literal
 
@@ -121,6 +121,37 @@ class TrainConfig:
     def config_sha256(self) -> str:
         payload = json.dumps(self.to_dict(), sort_keys=True, separators=(",", ":")).encode("utf-8")
         return hashlib.sha256(payload).hexdigest()
+
+    def with_overrides(
+        self,
+        *,
+        adamw_lr: float | None = None,
+        muon_lr: float | None = None,
+        optimizer: OptimizerChoice | None = None,
+        micro_batch_2k: int | None = None,
+        micro_batch_8k: int | None = None,
+        lr_status: str | None = None,
+        max_job_usd: float | None = None,
+    ) -> TrainConfig:
+        """Return a validated TrainConfig copy with explicit non-None overrides applied."""
+        updates: dict[str, Any] = {}
+        if adamw_lr is not None:
+            updates["adamw_lr"] = float(adamw_lr)
+        if muon_lr is not None:
+            updates["muon_lr"] = float(muon_lr)
+        if optimizer is not None:
+            updates["optimizer"] = optimizer
+        if micro_batch_2k is not None:
+            updates["micro_batch_2k"] = int(micro_batch_2k)
+        if micro_batch_8k is not None:
+            updates["micro_batch_8k"] = int(micro_batch_8k)
+        if lr_status is not None:
+            updates["lr_status"] = lr_status
+        if max_job_usd is not None:
+            updates["max_job_usd"] = float(max_job_usd)
+        if not updates:
+            return self
+        return replace(self, **updates)
 
     @classmethod
     def from_yaml(cls, path: str | Path) -> TrainConfig:

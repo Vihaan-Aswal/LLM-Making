@@ -28,7 +28,7 @@ from modal_common import (  # noqa: E402
     build_s1_image,
 )
 
-from src.train.config import TrainConfig  # noqa: E402
+from src.train.config import OptimizerChoice, TrainConfig  # noqa: E402
 from src.train.modal_guards import (  # noqa: E402
     CostWatchdog,
     estimate_all_in_rate_per_sec,
@@ -39,6 +39,26 @@ from src.train.trainer import Stage1Trainer  # noqa: E402
 DRYRUN_TIMEOUT_S = 600
 DRYRUN_MAX_JOB_USD = 0.35
 FULL_TIMEOUT_S = 7200
+
+
+def prepare_train_run_config(
+    config_path: str | Path,
+    *,
+    adamw_lr: float | None = None,
+    muon_lr: float | None = None,
+    optimizer: OptimizerChoice | None = None,
+    micro_batch_2k: int | None = None,
+    micro_batch_8k: int | None = None,
+) -> TrainConfig:
+    """Load a Stage 1 Arm YAML and apply validated CLI overrides."""
+    cfg = TrainConfig.from_yaml(config_path)
+    return cfg.with_overrides(
+        adamw_lr=adamw_lr,
+        muon_lr=muon_lr,
+        optimizer=optimizer,
+        micro_batch_2k=micro_batch_2k,
+        micro_batch_8k=micro_batch_8k,
+    )
 
 try:
     import modal
@@ -134,13 +154,29 @@ if modal is not None:
             volumes={VOLUME_MOUNT: volume},
         ),
     )
-    def run_train_remote(config_relpath: str, resume_from_latest: bool = True) -> dict[str, Any]:
+    def run_train_remote(
+        config_relpath: str,
+        resume_from_latest: bool = True,
+        adamw_lr: float | None = None,
+        muon_lr: float | None = None,
+        optimizer: str = "",
+        micro_batch_2k: int | None = None,
+        micro_batch_8k: int | None = None,
+    ) -> dict[str, Any]:
         """Run or resume a full Stage 1 YAML config on RTX PRO 6000."""
         sys.path.insert(0, "/app")
         Path(INDUCTOR_CACHE_DIR).mkdir(parents=True, exist_ok=True)
         Path(TRITON_CACHE_DIR).mkdir(parents=True, exist_ok=True)
 
-        cfg = TrainConfig.from_yaml(Path("/app") / config_relpath)
+        opt_val: OptimizerChoice | None = optimizer or None  # type: ignore[assignment]
+        cfg = prepare_train_run_config(
+            Path("/app") / config_relpath,
+            adamw_lr=adamw_lr,
+            muon_lr=muon_lr,
+            optimizer=opt_val,
+            micro_batch_2k=micro_batch_2k,
+            micro_batch_8k=micro_batch_8k,
+        )
         run_dir = Path(RUNS_DIR) / cfg.run_tag
         rate = estimate_all_in_rate_per_sec(
             gpu=RTX_PRO_6000_GPU, cpu=DEFAULT_CPU, memory_mib=DEFAULT_MEMORY_MIB
@@ -160,14 +196,30 @@ if modal is not None:
             on_checkpoint_saved=lambda _p: volume.commit(),
         )
         latest = run_dir / "latest.pt"
+        resumed_step: int | None = None
         if resume_from_latest and latest.exists():
-            trainer.resume(latest)
+            meta = trainer.resume(latest)
+            resumed_step = meta["step"]
         summary = trainer.train()
         volume.commit()
-        return {"run_tag": cfg.run_tag, "summary": summary, "est_usd": watchdog.estimated_usd()}
+        return {
+            "run_tag": cfg.run_tag,
+            "resumed_from_step": resumed_step,
+            "summary": summary,
+            "est_usd": watchdog.estimated_usd(),
+        }
 
     @app.local_entrypoint()
-    def entrypoint(m03_dry_run: bool = False, config: str = "") -> None:
+    def entrypoint(
+        m03_dry_run: bool = False,
+        config: str = "",
+        adamw_lr: float = -1.0,
+        muon_lr: float = -1.0,
+        optimizer: str = "",
+        micro_batch_2k: int = -1,
+        micro_batch_8k: int = -1,
+        no_resume: bool = False,
+    ) -> None:
         if m03_dry_run:
             result = run_m03_dryrun_remote.remote()
             out_path = REPO_ROOT / "logs" / "m03_dryrun.jsonl"
@@ -179,5 +231,13 @@ if modal is not None:
             return
         if not config:
             raise ValueError("Pass --m03-dry-run or --config configs/<name>.yaml")
-        result = run_train_remote.remote(config)
+        result = run_train_remote.remote(
+            config,
+            resume_from_latest=not no_resume,
+            adamw_lr=None if adamw_lr < 0 else adamw_lr,
+            muon_lr=None if muon_lr < 0 else muon_lr,
+            optimizer=optimizer,
+            micro_batch_2k=None if micro_batch_2k < 0 else micro_batch_2k,
+            micro_batch_8k=None if micro_batch_8k < 0 else micro_batch_8k,
+        )
         print(json.dumps(result, indent=2))

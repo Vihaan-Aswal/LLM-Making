@@ -320,7 +320,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Live GTX 1650 Ti 4-Axis Profiler (M14)")
     parser.add_argument("--all-arms", action="store_true", help="Profile all Stage 1 arms 0..4")
     parser.add_argument("--toy-smoke", action="store_true", help="Fast toy_12m/toy_hero smoke")
-    parser.add_argument("--cooldown-s", type=float, default=5.0)
+    parser.add_argument("--cooldown-s", type=float, default=10.0)
     parser.add_argument("--max-start-temp-c", type=float, default=72.0)
     parser.add_argument(
         "--output", type=str, default=str(REPO_ROOT / "logs" / "stage1_sm75_profile.json")

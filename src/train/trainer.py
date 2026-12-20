@@ -160,19 +160,21 @@ class Stage1Trainer:
         if curriculum_config is not None:
             self.curriculum_cfg = curriculum_config
         else:
+            if config.schedule == "pilot":
+                p1, p2, p3 = config.total_steps, 0, 0
+            elif config.schedule == "dryrun":
+                p1, p2, p3 = config.cooldown_start, 0, config.total_steps - config.cooldown_start
+            else:
+                p1, p2, p3 = 7629, 477, 1431
             self.curriculum_cfg = CurriculumConfig(
                 batch_tokens=config.batch_tokens,
                 t_short=2048,
                 b_short=config.batch_tokens // 2048,
                 t_long=8192,
                 b_long=config.batch_tokens // 8192,
-                phase1_steps=config.cooldown_start if config.schedule == "dryrun" else 7629,
-                phase2_steps=0 if config.schedule == "dryrun" else 477,
-                phase3_steps=(
-                    config.total_steps - config.cooldown_start
-                    if config.schedule == "dryrun"
-                    else 1431
-                ),
+                phase1_steps=p1,
+                phase2_steps=p2,
+                phase3_steps=p3,
                 seed=config.seed,
             )
         self.loader = CurriculumDataLoader(self.shards_root, self.curriculum_cfg)
