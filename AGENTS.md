@@ -22,10 +22,12 @@ Open-source (Apache-2.0) two-stage Tiny-LLM research & engineering suite:
 ## 2. Single Active Root, Verified Silicon Facts & Commands
 
 - **Canonical Repo Root:** `/home/vihaan/tiny-llm-lab` (WSL2 Ubuntu 24.04 `ext4`, physically on `D:\WSL\Ubuntu\ext4.vhdx`, `11 GiB` RAM). Do NOT run ML tooling in Windows host Python or write caches/datasets/checkpoints (`UV_CACHE_DIR`, `HF_HOME`, `TORCH_HOME`, `TRITON_CACHE_DIR`) to `C:\`.
-- **Environment:** Python `3.12` via `uv` in `.venv` (managed in `pyproject.toml` + `uv.lock`; add runtime packages via `uv add` and dev tools via `uv add --dev` so `M15` stays reproducible; `torch.compile`/Triton requires `gcc` via `sudo apt install build-essential`).
-- **Verified Local GPU (`logs/gate0_hardware_baseline.txt`):** `GTX 1650 Ti` (`sm_75`, no Tensor Cores, **`3.451 GB`** usable PyTorch VRAM, PCIe Gen3 ×16 = `12.09 GB/s` bulk / `20.8 µs` per `1 KB` pinned copy):
-  - **Prefer `FP32` (`1.68 TFLOP/s`) or `BF16` (`1.65 TFLOP/s`, half VRAM)—avoid `FP16` GEMMs (`0.43 TFLOP/s`, `3.84×` slower in Gate 0).** Zero FA4/Marlin/Tensor-Core assumptions.
-  - SDPA: `FLASH` unsupported on `sm_75` → use `EFFICIENT` (`12Q/3KV` `enable_gqa=True` verified `1.455 ms`) or `MATH`.
+- **Environment:** Python `3.12` via `uv` in `.venv` (managed in `pyproject.toml` + `uv.lock`; add runtime packages via `uv add` and dev tools via `uv add --dev` so `M15` stays reproducible; `gcc 13.3.0`, `python3.12-dev` (`Python.h`), and `/usr/bin/node v18.19.1` installed in WSL2).
+- **Verified Local GPU (`logs/gate0_hardware_baseline.txt`):** `GTX 1650 Ti` (`sm_75`, no Tensor Cores, **`3.451 GB`** usable PyTorch VRAM, PCIe Gen3 ×16 = `12.23 GB/s` bulk / `17.6 µs` per `1 KB` pinned H2D):
+  - **Prefer `FP32` as the local `sm_75` default** (`1.69 TFLOP/s` GEMM + `0.617 ms` `EFFICIENT` SDPA). Use **`BF16`** only for VRAM-tight local checks (`1.64 TFLOP/s` GEMM, but `EFFICIENT` SDPA is unsupported so attention falls back to `MATH` at `2.685 ms`). **Avoid `FP16` GEMMs (`0.43 TFLOP/s`, `3.9×` slower than `FP32`).** Zero FA4/Marlin/Tensor-Core assumptions.
+  - SDPA (`B=2, Q=12, KV=3 GQA, T=512, D=64, enable_gqa=True`): `FLASH` unsupported on `sm_75`; `FP32` `EFFICIENT` (`0.617 ms`), `FP16` `EFFICIENT` (`1.447 ms`), `BF16` `MATH` only (`2.685 ms`).
+  - `torch.compile` (Inductor/Triton, `FP32`): **OK (`max_diff=1.91e-06`)**.
+  - Triton Mapped-UVA (`cudaHostAllocMapped`, `1 KB`, `correct=True`): **`median=60.9 µs`, `p95=129.2 µs`, `mean=75.2 µs`** (`3.46×` slower than `17.6 µs` pinned H2D in WSL2 per-iter timed probe; revisit native CUDA / Stream-1 overlap at `M10`).
 - **Cloud (`Modal` `RTX PRO 6000` `96 GB` `$3.84/hr` all-in; `H100` `$4.74/hr` fallback):** Pretraining, compiled `FlexAttention` `BACKEND="FLASH"`, and Stage 2 RL ONLY. **NEVER launch paid/cloud runs until local `pytest` passes `100%` AND the human approves.**
 - **Standard Commands (run from `/home/vihaan/tiny-llm-lab` in WSL2):**
   ```bash

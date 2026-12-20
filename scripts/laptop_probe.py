@@ -39,6 +39,27 @@ def bench_cuda(fn, warmup: int = 15, iters: int = 80) -> float:
     return s.elapsed_time(e) / iters  # ms
 
 
+def bench_cuda_stats(fn, warmup: int = 15, iters: int = 200) -> tuple[float, float, float]:
+    """Return (mean_ms, median_ms, p95_ms) via per-iteration CUDA Events."""
+    for _ in range(warmup):
+        fn()
+    torch.cuda.synchronize()
+    samples: list[float] = []
+    for _ in range(iters):
+        s = torch.cuda.Event(enable_timing=True)
+        e = torch.cuda.Event(enable_timing=True)
+        s.record()
+        fn()
+        e.record()
+        torch.cuda.synchronize()
+        samples.append(s.elapsed_time(e))
+    samples.sort()
+    mean_ms = sum(samples) / len(samples)
+    median_ms = samples[len(samples) // 2]
+    p95_ms = samples[int(0.95 * (len(samples) - 1))]
+    return mean_ms, median_ms, p95_ms
+
+
 def main() -> None:
     print("=" * 72)
     print("1. SYSTEM, OS, CPU, RAM & DISK (GATE 0 — v2.1)")
@@ -147,11 +168,13 @@ def main() -> None:
         def tiny_fn(x: torch.Tensor) -> torch.Tensor:
             return F.silu(x) * x + 1.0
 
-        xt = torch.randn(1024, 768, device=dev, dtype=torch.float16)
-        _ = tiny_fn(xt)
+        xt = torch.randn(1024, 768, device=dev, dtype=torch.float32)
+        eager_out = F.silu(xt) * xt + 1.0
+        comp_out = tiny_fn(xt)
         torch.cuda.synchronize()
-        print("  torch.compile (Inductor/Triton on sm_75): OK")
-        del xt
+        max_diff = (comp_out - eager_out).abs().max().item()
+        print(f"  torch.compile (Inductor/Triton on sm_75, FP32): OK (max_diff={max_diff:.2e})")
+        del xt, eager_out, comp_out
     except Exception as ex:
         print(f"  torch.compile on sm_75: FAILED ({str(ex).splitlines()[0][:100]})")
     torch.cuda.empty_cache()
@@ -195,6 +218,7 @@ def main() -> None:
         ("Engram Prefill 12 MB", 12 * 1024 * 1024),
         ("Bulk PCIe Bandwidth (64 MB)", 64 * 1024 * 1024),
     ]
+    h2d_1k_us = 0.0
     for label, nbytes in sizes:
         host_buf = torch.empty(nbytes // 2, dtype=torch.float16, pin_memory=True)
         gpu_buf = torch.empty_like(host_buf, device=dev)
@@ -203,6 +227,8 @@ def main() -> None:
             warmup=15,
             iters=100,
         )
+        if nbytes == 1024:
+            h2d_1k_us = ms_h2d * 1000
         gbps = (nbytes / (ms_h2d * 1e-3)) / 1e9
         print(f"  {label:<47}: {ms_h2d:7.4f} ms ({ms_h2d * 1000:7.1f} us | {gbps:5.2f} GB/s)")
         del host_buf, gpu_buf
@@ -279,12 +305,23 @@ def main() -> None:
                 _uva_read_k[(1,)](addr_int, dst, num_elems=512)
                 torch.cuda.synchronize()
                 ok_val = bool(torch.all(dst == 1.0).item())
-                ms_uva = bench_cuda(
+                mean_ms, med_ms, p95_ms = bench_cuda_stats(
                     lambda: _uva_read_k[(1,)](addr_int, dst, num_elems=512),
                     warmup=15,
                     iters=200,
                 )
-                print(f"  Triton UVA 1 KB read      : {ms_uva * 1000:7.1f} us (correct={ok_val})")
+                med_us = med_ms * 1000
+                p95_us = p95_ms * 1000
+                mean_us = mean_ms * 1000
+                vs_h2d = f"{h2d_1k_us / med_us:.2f}x faster" if med_us > 0 and h2d_1k_us else "n/a"
+                print(
+                    f"  Triton UVA 1 KB read      : median={med_us:5.1f} us | p95={p95_us:5.1f} us "
+                    f"| mean={mean_us:5.1f} us | correct={ok_val}"
+                )
+                print(
+                    f"  vs Pinned H2D 1 KB ({h2d_1k_us:.1f} us): {vs_h2d} "
+                    f"(delta={med_us - h2d_1k_us:+.1f} us)"
+                )
             except Exception as tex:
                 print(f"  Triton UVA read skipped   : {str(tex).splitlines()[0][:110]}")
             del dst
