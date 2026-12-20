@@ -14,7 +14,7 @@ import json
 import os
 import sys
 import time
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import Any
 
@@ -104,6 +104,7 @@ def run_sharding_core(
     local_dry_run: bool = False,
     dry_run_tokens_per_pool: int = 4096,
     watchdog: CostWatchdog | None = None,
+    on_shard_commit: Callable[[], None] | None = None,
 ) -> dict[str, Any]:
     """Execute full or dry-run M02 sharding across all 5 pools."""
     tok = verify_frozen_tokenizer(tokenizer_path)
@@ -149,6 +150,8 @@ def run_sharding_core(
                 f"{rec['doc_count']:,} docs, elapsed={dt:.1f}s, est=${est:.4f}",
                 flush=True,
             )
+            if on_shard_commit is not None:
+                on_shard_commit()
             if watchdog is not None:
                 watchdog.check()
 
@@ -194,17 +197,15 @@ def run_sharding_core(
     return top_summary
 
 
-# Define Modal app and @app.function handlers at module scope ONLY when loaded by the
-# Modal CLI (or TINY_LLM_MODAL_APP=1), so pytest imports and --local-dry-run never trigger
-# Modal imports or auth checks, while satisfying Modal's global-scope decorator requirement.
-_MODAL_ACTIVE = (
-    os.environ.get("MODAL_IS_REMOTE") == "true"
-    or os.environ.get("TINY_LLM_MODAL_APP") == "1"
-    or Path(sys.argv[0]).name == "modal"
-)
-
-if _MODAL_ACTIVE:
+# Define Modal app and @app.function handlers at module scope whenever `modal` is installed.
+# modal.App / Volume.from_name / Image definitions perform zero network/auth calls at import time,
+# so pytest and --local-dry-run remain offline while remote containers always find all handlers.
+try:
     import modal
+except ImportError:
+    modal = None  # type: ignore[assignment]
+
+if modal is not None:
 
     app = modal.App("tiny-llm-lab-shard-m02")
     volume = modal.Volume.from_name(VOLUME_NAME, create_if_missing=True)
@@ -260,6 +261,7 @@ if _MODAL_ACTIVE:
             mix_cfg=mix_cfg,
             local_dry_run=False,
             watchdog=watchdog,
+            on_shard_commit=volume.commit,
         )
         volume.commit()
         return summary
