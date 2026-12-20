@@ -193,16 +193,29 @@ def run_sharding_core(
     return top_summary
 
 
-def build_modal_app():
-    """Define Modal CPU sharding app lazily so local dry-runs require zero Modal auth."""
+# Define Modal app and @app.function handlers at module scope ONLY when loaded by the
+# Modal CLI (or TINY_LLM_MODAL_APP=1), so pytest imports and --local-dry-run never trigger
+# Modal imports or auth checks, while satisfying Modal's global-scope decorator requirement.
+_MODAL_ACTIVE = (
+    os.environ.get("MODAL_IS_REMOTE") == "true"
+    or os.environ.get("TINY_LLM_MODAL_APP") == "1"
+    or Path(sys.argv[0]).name == "modal"
+)
+
+if _MODAL_ACTIVE:
     import modal
 
     app = modal.App("tiny-llm-lab-shard-m02")
     volume = modal.Volume.from_name(VOLUME_NAME, create_if_missing=True)
     image = (
         modal.Image.debian_slim(python_version="3.12")
-        .pip_install("numpy>=2.0", "pyarrow>=17.0", "pyyaml>=6.0", "tokenizers>=0.21,<1.0",
-                     "huggingface-hub>=0.28")
+        .pip_install(
+            "numpy>=2.0",
+            "pyarrow>=17.0",
+            "pyyaml>=6.0",
+            "tokenizers>=0.21,<1.0",
+            "huggingface-hub>=0.28",
+        )
         .add_local_dir(str(REPO_ROOT / "src"), remote_path="/app/src")
         .add_local_dir(str(REPO_ROOT / "configs"), remote_path="/app/configs")
         .add_local_file(
@@ -324,8 +337,6 @@ def build_modal_app():
         summary = shard_m02_smoke.remote() if smoke else shard_m02_remote.remote()
         print(json.dumps(summary, indent=2))
 
-    return app
-
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="M02 CPU sharding script + local dry-run.")
@@ -355,14 +366,6 @@ def main() -> None:
         dry_run_tokens_per_pool=args.dry_run_tokens,
     )
     print(json.dumps(summary, indent=2))
-
-
-# Expose top-level `app` ONLY when loaded by the Modal CLI or explicit opt-in env var,
-# so local pytest imports and --local-dry-run never trigger Modal imports or auth checks.
-if os.environ.get("MODAL_IS_REMOTE") == "true" or os.environ.get("TINY_LLM_MODAL_APP") == "1" or (
-    Path(sys.argv[0]).name == "modal"
-):
-    app = build_modal_app()
 
 
 if __name__ == "__main__":
