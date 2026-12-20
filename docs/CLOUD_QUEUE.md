@@ -18,7 +18,7 @@ Single source of truth for all pending Modal GPU/cloud runs while billing is pau
   - Command: `uv run modal run scripts/modal_calibrate_m06.py --gpu rtx_pro_6000`
   - Caps: `timeout=600s`, `max_job_usd=$0.45`, worst-case `$0.6393` (`$3.8356/hr` all-in)
   - Output: `logs/m06_calibration_rtx_pro_6000.json`
-  - *(Note: run `--gpu h100` ONLY if `RTX-PRO-6000` misses throughput/cost targets.)*
+  - *(Note: run `--gpu h100` ONLY if `RTX-PRO-6000` misses throughput/cost targets. With `M08` complete, `M06` can also verify real `LoopedTransformerLM` `FlexAttention` `LPT` `BACKEND="FLASH"` forward+backward on `RTX-PRO-6000`.)*
 - [ ] **2. `M03` Cloud Dry-Run (`25 → ckpt → 25`, reuses warm `/vol/inductor_cache`):**
   - Command: `uv run modal run scripts/modal_train_s1.py --m03-dry-run`
   - Caps: `timeout=600s`, `max_job_usd=$0.35`, worst-case `$0.6393` (`$3.8356/hr` all-in)
@@ -28,7 +28,7 @@ Single source of truth for all pending Modal GPU/cloud runs while billing is pau
   - `uv run modal app list` (confirm **`0` active apps**)
 - [ ] **4. Future Stage 1 Runs (Pending Local Build & Above Gates):**
   - `M07`: `9` Gate-1 pilots (`P1–P4`, `P5a–d`, `P6`) + full `Arm 0` & `Arm 1` (`ADR-010`)
-  - `M09`: `2` loop pilots (`P7a–b`) + full `Arm 2` (`Loop-LPT`, `ADR-011`)
+  - `M09`: `2` loop pilots (`P7a–b`) + full `Arm 2` (`Loop-LPT`, `configs/arm2_loop_lpt.yaml`, `ADR-011`)
   - `M11`: full `Arm 3` (`Dense + Engram`) & `Arm 4` (`Hero Dual-Spine`)
 
 ---

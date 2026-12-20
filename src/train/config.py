@@ -13,7 +13,14 @@ from typing import Any, Literal
 
 import yaml
 
-ModelPreset = Literal["arm0_dense", "toy_12m"]
+ModelPreset = Literal[
+    "arm0_dense",
+    "toy_12m",
+    "arm2_loop_p7a",
+    "arm2_loop_p7b",
+    "toy_loop_p7a",
+    "toy_loop_p7b",
+]
 OptimizerChoice = Literal["adamw", "polar5", "normuon_ns5"]
 SchedulePreset = Literal["full", "pilot", "dryrun"]
 PrecisionMode = Literal["bf16", "fp32"]
@@ -55,7 +62,14 @@ class TrainConfig:
     lr_status: str = "LOCKED"
 
     def __post_init__(self) -> None:
-        if self.model not in ("arm0_dense", "toy_12m"):
+        if self.model not in (
+            "arm0_dense",
+            "toy_12m",
+            "arm2_loop_p7a",
+            "arm2_loop_p7b",
+            "toy_loop_p7a",
+            "toy_loop_p7b",
+        ):
             raise ValueError(f"Unsupported model preset: {self.model!r}")
         if self.optimizer not in ("adamw", "polar5", "normuon_ns5"):
             raise ValueError(f"Unsupported optimizer: {self.optimizer!r}")

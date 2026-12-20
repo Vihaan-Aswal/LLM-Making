@@ -23,7 +23,14 @@ import torch.nn as nn
 
 from src.data.loader import CurriculumConfig, CurriculumDataLoader, ShardPool, iter_micro_batches
 from src.data.tokenizer import load_tokenizer
-from src.model import DenseTransformerLM, arm0_dense_config, toy_12m_config
+from src.model import (
+    DenseTransformerLM,
+    LoopedTransformerLM,
+    arm0_dense_config,
+    arm2_loop_config,
+    toy_12m_config,
+    toy_loop_config,
+)
 from src.optim import CPUTailEMA, WSDSchedule, build_optimizer
 from src.train.checkpoint import eval_val_bpb, load_checkpoint, save_checkpoint, save_ema_export
 from src.train.config import TrainConfig
@@ -57,14 +64,22 @@ def _compute_grad_norm(model: nn.Module) -> tuple[float, float, float]:
     return total_sq**0.5, bb_sq**0.5, eng_sq**0.5
 
 
-def build_model_from_config(cfg: TrainConfig) -> DenseTransformerLM:
+def build_model_from_config(cfg: TrainConfig) -> DenseTransformerLM | LoopedTransformerLM:
     if cfg.model == "arm0_dense":
-        mcfg = arm0_dense_config(attn_backend=cfg.attn_backend)
-    elif cfg.model == "toy_12m":
-        mcfg = toy_12m_config(attn_backend=cfg.attn_backend)
-    else:
-        raise ValueError(f"Unknown model preset: {cfg.model!r}")
-    return DenseTransformerLM(mcfg)
+        return DenseTransformerLM(arm0_dense_config(attn_backend=cfg.attn_backend))
+    if cfg.model == "toy_12m":
+        return DenseTransformerLM(toy_12m_config(attn_backend=cfg.attn_backend))
+    if cfg.model == "arm2_loop_p7a":
+        return LoopedTransformerLM(
+            arm2_loop_config("loop_mup", attn_backend=cfg.attn_backend)
+        )
+    if cfg.model == "arm2_loop_p7b":
+        return LoopedTransformerLM(arm2_loop_config("n_rec", attn_backend=cfg.attn_backend))
+    if cfg.model == "toy_loop_p7a":
+        return LoopedTransformerLM(toy_loop_config("loop_mup", attn_backend=cfg.attn_backend))
+    if cfg.model == "toy_loop_p7b":
+        return LoopedTransformerLM(toy_loop_config("n_rec", attn_backend=cfg.attn_backend))
+    raise ValueError(f"Unknown model preset: {cfg.model!r}")
 
 
 class Stage1Trainer:

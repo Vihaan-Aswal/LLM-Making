@@ -268,14 +268,10 @@ class GroupedQueryAttention(nn.Module):
             kernel_options=kernel_options,
         )
 
-    def forward(
-        self,
-        x: torch.Tensor,
-        *,
-        pos_id: torch.Tensor,
-        doc_id: torch.Tensor | None = None,
-        kv_cache: KVCache | None = None,
-    ) -> torch.Tensor:
+    def project_qkv(
+        self, x: torch.Tensor, pos_id: torch.Tensor
+    ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
+        """Compute split Q/K/V projections, per-head RMS QK-Norm, and Partial RoPE."""
         bsz, t_q, _d = x.shape
 
         q = self.w_q(x).view(bsz, t_q, self.n_q_heads, self.d_head).transpose(1, 2)  # [B,12,T,64]
@@ -287,6 +283,18 @@ class GroupedQueryAttention(nn.Module):
         k = self.k_norm(k)
         q = self.rope(q, pos_id)
         k = self.rope(k, pos_id)
+        return q, k, v
+
+    def forward(
+        self,
+        x: torch.Tensor,
+        *,
+        pos_id: torch.Tensor,
+        doc_id: torch.Tensor | None = None,
+        kv_cache: KVCache | None = None,
+    ) -> torch.Tensor:
+        bsz, t_q, _d = x.shape
+        q, k, v = self.project_qkv(x, pos_id)
 
         offset = 0
         if kv_cache is not None:

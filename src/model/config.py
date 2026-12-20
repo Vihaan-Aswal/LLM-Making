@@ -9,6 +9,7 @@ from dataclasses import dataclass
 from typing import Literal
 
 AttnBackend = Literal["sdpa", "flex"]
+LoopTransition = Literal["loop_mup", "n_rec"]
 
 
 @dataclass(frozen=True)
@@ -30,6 +31,14 @@ class ModelConfig:
     init_std: float = 0.02
     init_depth: int = 16
     attn_backend: AttnBackend = "sdpa"
+    is_looped: bool = False
+    n_prelude: int = 2
+    n_shared_core: int = 4
+    n_loops: int = 3
+    n_coda: int = 2
+    lpt_window: int = 128
+    loop_transition: LoopTransition = "loop_mup"
+    core_c_branch: float = 1.0
 
     def __post_init__(self) -> None:
         if self.n_q_heads * self.d_head != self.d_model:
@@ -52,10 +61,37 @@ class ModelConfig:
             raise ValueError(f"init_depth must be > 0, got {self.init_depth}")
         if self.attn_backend not in ("sdpa", "flex"):
             raise ValueError(f"Unsupported attn_backend={self.attn_backend!r}")
+        if self.is_looped:
+            if self.n_prelude < 0:
+                raise ValueError(f"n_prelude must be >= 0, got {self.n_prelude}")
+            if self.n_shared_core <= 0:
+                raise ValueError(f"n_shared_core must be > 0, got {self.n_shared_core}")
+            if self.n_loops < 1:
+                raise ValueError(f"n_loops must be >= 1, got {self.n_loops}")
+            if self.n_coda < 0:
+                raise ValueError(f"n_coda must be >= 0, got {self.n_coda}")
+            expected_layers = self.n_prelude + self.n_shared_core * self.n_loops + self.n_coda
+            if self.n_layers != expected_layers:
+                raise ValueError(
+                    f"n_layers ({self.n_layers}) must equal "
+                    f"n_prelude + n_shared_core * n_loops + n_coda ({expected_layers})"
+                )
+            if self.lpt_window < 1:
+                raise ValueError(f"lpt_window must be >= 1, got {self.lpt_window}")
+            if self.loop_transition not in ("loop_mup", "n_rec"):
+                raise ValueError(f"Unsupported loop_transition={self.loop_transition!r}")
+            if self.core_c_branch <= 0.0:
+                raise ValueError(f"core_c_branch must be > 0, got {self.core_c_branch}")
 
     @property
     def d_rot(self) -> int:
         return int(round(self.d_head * self.partial_rotary_factor))
+
+    @property
+    def n_unique_layers(self) -> int:
+        if self.is_looped:
+            return self.n_prelude + self.n_shared_core + self.n_coda
+        return self.n_layers
 
 
 def arm0_dense_config(*, attn_backend: AttnBackend = "sdpa") -> ModelConfig:
@@ -97,4 +133,93 @@ def toy_12m_config(*, attn_backend: AttnBackend = "sdpa") -> ModelConfig:
         init_std=0.02,
         init_depth=4,
         attn_backend=attn_backend,
+    )
+
+
+def arm2_loop_config(
+    loop_transition: LoopTransition = "loop_mup",
+    *,
+    attn_backend: AttnBackend = "sdpa",
+    lpt_window: int = 128,
+) -> ModelConfig:
+    """Locked Arm 2 Loop-2+4x3+2 LPT backbone (62,142,208 P7a / 62,142,976 P7b params).
+
+    Refs: ADR-005, ADR-011, ADR-016, ADR-017, docs/04_STAGE1_ARCHITECTURE_SPEC.md §3.
+    """
+    if loop_transition == "loop_mup":
+        core_c_branch = 1.0 / 3.0
+        init_depth = 8  # L_unique = 2 + 4 + 2 = 8 (NO double-damping with L_eff=16)
+    elif loop_transition == "n_rec":
+        core_c_branch = 1.0
+        init_depth = 16  # L_eff = 2 + 4*3 + 2 = 16
+    else:
+        raise ValueError(f"Unsupported loop_transition={loop_transition!r}")
+
+    return ModelConfig(
+        vocab_size=16_384,
+        n_layers=16,
+        d_model=768,
+        d_ff=2048,
+        n_q_heads=12,
+        n_kv_heads=3,
+        d_head=64,
+        partial_rotary_factor=0.25,
+        rope_theta=100_000.0,
+        rms_eps=1e-6,
+        tie_word_embeddings=True,
+        c_branch=1.0,
+        init_std=0.02,
+        init_depth=init_depth,
+        attn_backend=attn_backend,
+        is_looped=True,
+        n_prelude=2,
+        n_shared_core=4,
+        n_loops=3,
+        n_coda=2,
+        lpt_window=lpt_window,
+        loop_transition=loop_transition,
+        core_c_branch=core_c_branch,
+    )
+
+
+def toy_loop_config(
+    loop_transition: LoopTransition = "loop_mup",
+    *,
+    attn_backend: AttnBackend = "sdpa",
+    lpt_window: int = 128,
+) -> ModelConfig:
+    """Fast local sm_75 looped model preset (1 + 2x3 + 1 = 8 effective, 4 unique layers)."""
+    if loop_transition == "loop_mup":
+        core_c_branch = 1.0 / 3.0
+        init_depth = 4  # L_unique = 1 + 2 + 1 = 4
+    elif loop_transition == "n_rec":
+        core_c_branch = 1.0
+        init_depth = 8  # L_eff = 1 + 2*3 + 1 = 8
+    else:
+        raise ValueError(f"Unsupported loop_transition={loop_transition!r}")
+
+    return ModelConfig(
+        vocab_size=16_384,
+        n_layers=8,
+        d_model=256,
+        d_ff=768,
+        n_q_heads=4,
+        n_kv_heads=1,
+        d_head=64,
+        partial_rotary_factor=0.25,
+        rope_theta=100_000.0,
+        rms_eps=1e-6,
+        tie_word_embeddings=True,
+        c_branch=1.0,
+        init_std=0.02,
+        init_depth=init_depth,
+        attn_backend=attn_backend,
+        is_looped=True,
+        n_prelude=1,
+        n_shared_core=2,
+        n_loops=3,
+        n_coda=1,
+        lpt_window=lpt_window,
+        loop_transition=loop_transition,
+        core_c_branch=core_c_branch,
     )
