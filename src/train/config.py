@@ -51,6 +51,7 @@ class TrainConfig:
     seed: int = 1337
     max_job_usd: float = 8.0
     spike_limit: int = 20
+    spike_multiplier: float = 5.0
     lr_status: str = "LOCKED"
 
     def __post_init__(self) -> None:
@@ -85,6 +86,8 @@ class TrainConfig:
             raise ValueError("max_job_usd must be > 0")
         if self.spike_limit <= 0:
             raise ValueError("spike_limit must be > 0")
+        if self.spike_multiplier <= 0:
+            raise ValueError("spike_multiplier must be > 0")
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)

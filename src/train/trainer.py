@@ -121,6 +121,7 @@ class Stage1Trainer:
         self.watchdog = TrainingWatchdog(
             grad_clip=config.grad_clip,
             spike_limit=config.spike_limit,
+            spike_multiplier=config.spike_multiplier,
             cost_watchdog=cost_watchdog,
         )
         self.logger = JSONLLogger(self.run_dir / "metrics.jsonl")

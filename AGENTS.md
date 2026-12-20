@@ -16,6 +16,7 @@ Open-source (Apache-2.0) two-stage Tiny-LLM research & engineering suite:
 | `skills/`, `eval/chat_template.jinja`, Stage 2 data/sandbox | `docs/06_STAGE2_DATA_SKILLS_AND_FUNNEL.md` |
 | `src/stage2/` RL, quantization, `llama.cpp` serving | `docs/07_STAGE2_RL_QUANT_AND_SERVING.md` |
 | Milestones `M00`–`M22` & full canonical `NEVER` list | `docs/08_ROADMAP_AND_AGENT_RULES.md` |
+| Deferred cloud runs, cost caps, & billing unlock | `docs/CLOUD_QUEUE.md` |
 
 ---
 
