@@ -1,0 +1,45 @@
+{
+  "group": "adamw_low",
+  "n_pilots": 2,
+  "winner": "s1_pilot_p0b_adamw_3e4",
+  "total_est_usd": 0.99006,
+  "ranked": [
+    {
+      "run_tag": "s1_pilot_p0b_adamw_3e4",
+      "model": "arm0_dense",
+      "optimizer": "adamw",
+      "adamw_lr": 0.0003,
+      "muon_lr": 0.0,
+      "total_steps": 572,
+      "tokens_seen": 149946368,
+      "last_train_loss": 4.234042644500732,
+      "max_grad_norm": 7.996641,
+      "spike_steps": 3,
+      "val_loss": 4.110277,
+      "val_bpb": 1.378124,
+      "tok_per_s": 400897.1,
+      "elapsed_s": 374.027,
+      "est_usd": 0.49201,
+      "skipped": false
+    },
+    {
+      "run_tag": "s1_pilot_p0a_adamw_1p5e4",
+      "model": "arm0_dense",
+      "optimizer": "adamw",
+      "adamw_lr": 0.00015,
+      "muon_lr": 0.0,
+      "total_steps": 572,
+      "tokens_seen": 149946368,
+      "last_train_loss": 4.586264610290527,
+      "max_grad_norm": 44.549465,
+      "spike_steps": 5,
+      "val_loss": 4.49299,
+      "val_bpb": 1.506443,
+      "tok_per_s": 396033.8,
+      "elapsed_s": 378.62,
+      "est_usd": 0.49805,
+      "skipped": false
+    }
+  ],
+  "markdown_table": "# Pilot Summary: `adamw_low`\n\n| Rank | Run Tag | Model | Opt | AdamW LR | Muon LR | Val BPB | Val Loss | Est USD |\n| :---: | :--- | :--- | :--- | :---: | :---: | :---: | :---: | :---: |\n| 1 | `s1_pilot_p0b_adamw_3e4` | `arm0_dense` | `adamw` | 3.00e-04 | 0.00e+00 | 1.37812 | 4.11028 | $0.4920 |\n| 2 | `s1_pilot_p0a_adamw_1p5e4` | `arm0_dense` | `adamw` | 1.50e-04 | 0.00e+00 | 1.50644 | 4.49299 | $0.4980 |\n"
+}
