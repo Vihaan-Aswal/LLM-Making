@@ -10,12 +10,13 @@ import sys
 from pathlib import Path
 from typing import Any
 
-REPO_ROOT = Path(__file__).resolve().parents[1]
-for _p in (REPO_ROOT, REPO_ROOT / "scripts", Path("/app")):
+REPO_ROOT = Path("/app") if Path("/app/src").is_dir() else Path(__file__).resolve().parents[1]
+for _p in (REPO_ROOT, Path("/app")):
     if _p.is_dir() and str(_p) not in sys.path:
         sys.path.insert(0, str(_p))
 
-from modal_common import (  # noqa: E402
+from src.train.config import OptimizerChoice, TrainConfig  # noqa: E402
+from src.train.modal_common import (  # noqa: E402
     DEFAULT_CPU,
     DEFAULT_MEMORY_MIB,
     INDUCTOR_CACHE_DIR,
@@ -27,8 +28,6 @@ from modal_common import (  # noqa: E402
     VOLUME_NAME,
     build_s1_image,
 )
-
-from src.train.config import OptimizerChoice, TrainConfig  # noqa: E402
 from src.train.modal_guards import (  # noqa: E402
     CostWatchdog,
     estimate_all_in_rate_per_sec,

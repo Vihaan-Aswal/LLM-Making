@@ -179,3 +179,44 @@ def test_ast_static_audit_no_banned_modal_patterns() -> None:
                             f"@app.function in {rel}:{node.lineno} must unpack "
                             "**modal_safe_kwargs(...)"
                         )
+
+
+@pytest.mark.cpu
+def test_modal_scripts_packaging_imports_audit() -> None:
+    """Ensure every scripts/modal_*.py only imports stdlib, modal, src.*, or image deps."""
+    import sys
+
+    assert (REPO_ROOT / "src" / "train" / "modal_common.py").is_file()
+    common_src = (REPO_ROOT / "src" / "train" / "modal_common.py").read_text(encoding="utf-8")
+    for required_mount in ('remote_path="/app/src"', 'remote_path="/app/configs"',
+                           'remote_path="/app/artifacts/tokenizer/tokenizer.json"'):
+        assert required_mount in common_src, f"Missing image mount {required_mount}"
+
+    gpu_image_pkgs = {"torch", "numpy", "yaml", "tokenizers"}
+    cpu_image_pkgs = {"numpy", "pyarrow", "yaml", "tokenizers", "huggingface_hub"}
+    base_allowed = set(sys.stdlib_module_names) | {"modal", "__future__", "src"}
+
+    modal_scripts = sorted((REPO_ROOT / "scripts").glob("modal_*.py"))
+    assert len(modal_scripts) >= 4
+
+    for path in modal_scripts:
+        if path.name == "modal_common.py":
+            continue
+        allowed = base_allowed | (
+            cpu_image_pkgs if path.name == "modal_shard_m02.py" else gpu_image_pkgs
+        )
+        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Import):
+                for alias in node.names:
+                    top = alias.name.split(".", 1)[0]
+                    assert top in allowed, (
+                        f"Unpackaged import {alias.name!r} in {path.name}:{node.lineno}"
+                    )
+            elif isinstance(node, ast.ImportFrom):
+                if node.module is None:
+                    continue
+                top = node.module.split(".", 1)[0]
+                assert top in allowed, (
+                    f"Unpackaged import {node.module!r} in {path.name}:{node.lineno}"
+                )
