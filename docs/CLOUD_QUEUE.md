@@ -20,10 +20,15 @@ Single source of truth for the complete **Stage 1 push-button launch sequence** 
     - `RTX-PRO-6000` (`ap-hZ4HzGUSHSOhopLy5f0xGs`, `3m0s`, `$0.173` est.): `T=2048 mb=64` = `301.7K tok/s` (`$8.83/arm`, `76.84 GB`, `58.67%` MFU); `T=8192 mb=16` = `298.2K tok/s` (`$8.93/arm`); `sustained_50_steps` = **`259.4K tok/s` (`$10.27/arm`, `2.50×` faster than old SDPA `103.7K`)**; `Polar5 bmm 2.56×`; **native Triton `LPT (ω=128)` passed on both `n_kv=3` (`0.875 ms`) and `n_kv=4` (`0.818 ms`)**!
   - Outputs: `logs/m06_calibration_rtx_pro_6000.json`, `logs/m06_calibration_h100.json` *(switch GPU in `src/train/modal_common.py` or ADR update before launching `M03`/`M07` on `H100`)*
 
-- [ ] **2. `M03` Cloud Dry-Run (`25 → ckpt → 25`, reuses warm `/vol/inductor_cache`):**
-  - `uv run modal run scripts/modal_train_s1.py --m03-dry-run`
-  - Caps: `timeout=600s`, `max_job_usd=$0.35`, worst-case `$0.6393`
+- [x] **2. `M03` Cloud Dry-Run (`25 → ckpt → 25` on `H100 80GB`, `mb_2k=32`, `mb_8k=8`):**
+  - `uv run modal run scripts/modal_train_s1.py --m03-dry-run` *(completed `ap-HpFir5BfNqnOF5mqEdKoBQ`, `4m13s`, est. `$0.30393`, `0` retries)*
+  - Verified: exact `50` contiguous steps (`1..50`), `resumed_from_step=25`, `loss: 9.848 → 6.524 (val_bpb=2.211) → resume → 5.969 (val_bpb=2.006)`, all finite `grad_norm`, `peak_vram_gb=41.18 GB / 80 GB`.
+  - True sustained `H100`: `warm_2k (27..39)` = **`421,768.6 tok/s` (`$7.797/arm`, `$0.468/150M pilot`)**; `87.5% 2K / 12.5% 8K` mix = **`1.711 hr/arm` (`$8.104/arm`)**.
   - Output: `logs/m03_dryrun.jsonl`
+
+- **Locked 2-Month `H100` Budget Plan (`$30/mo` Starter credits, `$2.29` metered so far):**
+  - **Month 1 (`M07` + `M09` pilots):** `9×150M` (`$4.21`) + `Arm 0` (`$8.10`) + `Arm 1` (`$8.10`) + `2×150M` `P7a–b` (`$0.94`) = **`$21.35`** *(+ `$2.29` prior = **`$23.64 / $29.00`**, `$5.36` headroom)*.
+  - **Month 2 (`Arm 2` + `Arm 3` + `Arm 4`):** `3 × $8.10` = **`$24.31 / $30.00`**.
 
 - [ ] **3. `M07` Gate-1 Pilots (`P1–P4`, `P5a–d`, `P6` → lock `ADR-010`) + Full `Arm 0` & `Arm 1`:**
   - `uv run modal run scripts/modal_pilots.py --group adamw --micro-batch-2k <M06_MB2K>` *(cap `$2.20`, est. `~$1.52`)*
@@ -66,3 +71,4 @@ Single source of truth for the complete **Stage 1 push-button launch sequence** 
 | `M06` Re-cal (`RTX-PRO-6000`, cold Flex) | `ap-tndefZWdmbu6tU3ilWG1um` | `5m18s`; watchdog tripped at `297s` after compiling Flex shapes into `/vol/inductor_cache` | `$0.316` (`$0.00` billed) |
 | `M06` Re-cal (`RTX-PRO-6000`, warm Flex) | `ap-hZ4HzGUSHSOhopLy5f0xGs` | `3m0s`; `sustained_50=259.4K tok/s` (`$10.27/arm`, **`2.50×`**!), `LPT n_kv=3 OK (0.875ms)`, `Polar5 2.56×` | `$0.173` (`$0.00` billed) |
 | `M06` Re-cal (`H100 80GB HBM3`, Flex) | `ap-zteCSYV1hWCbopNqn0qa10` | `6m16s`; **WINNER: `mb2k=64` `505.2K tok/s` (`$6.51/arm`, `26%` cheaper!), `mb8k=16` `468.0K tok/s` (`$7.03/arm`)** | `$0.468` (`$0.00` billed) |
+| `M03` Dry-Run (`H100 80GB`, `mb2k=32/8`) | `ap-HpFir5BfNqnOF5mqEdKoBQ` | `4m13s`; `25→ckpt→25` (`50/50` exact, `9.848→5.969`, `val_bpb=2.006`), `41.18 GB` peak, **`421.8K tok/s` (`$8.10/arm` mix)** | `$0.304` (`$0.00` billed) |
