@@ -218,16 +218,35 @@ class ShapeBatchedMuon(torch.optim.Optimizer):
                     # All tensors in a canonical (r, c) bucket share max(m, n) == c.
                     _r, c_dim = entry["canon_shape"]
                     scale = 0.2 * math.sqrt(c_dim)
-                    o_dirs = [
-                        (o_batch[i].transpose(-2, -1) if tr else o_batch[i]).to(dtype=p.dtype)
-                        for i, (p, tr) in enumerate(zip(active_p, active_tr, strict=True))
-                    ]
+                    first_dtype = active_p[0].dtype
+                    if all(p.dtype == first_dtype for p in active_p):
+                        o_batch_dt = o_batch.to(dtype=first_dtype)
+                        o_dirs = [
+                            o_batch_dt[i].transpose(-2, -1) if tr else o_batch_dt[i]
+                            for i, tr in enumerate(active_tr)
+                        ]
+                    else:
+                        o_dirs = [
+                            (o_batch[i].transpose(-2, -1) if tr else o_batch[i]).to(dtype=p.dtype)
+                            for i, (p, tr) in enumerate(zip(active_p, active_tr, strict=True))
+                        ]
                     if wd != 0.0:
                         prods = torch._foreach_mul(o_dirs, active_p)
-                        decay_factors = [
-                            1.0 - (lr * wd) * (pr > 0).to(dtype=p.dtype)
-                            for pr, p in zip(prods, active_p, strict=True)
-                        ]
+                        scalar_cache: dict[
+                            tuple[torch.dtype, torch.device],
+                            tuple[torch.Tensor, torch.Tensor],
+                        ] = {}
+                        decay_factors: list[torch.Tensor] = []
+                        decay_keep = 1.0 - lr * wd
+                        for pr, p in zip(prods, active_p, strict=True):
+                            key = (p.dtype, p.device)
+                            if key not in scalar_cache:
+                                scalar_cache[key] = (
+                                    torch.tensor(decay_keep, dtype=p.dtype, device=p.device),
+                                    torch.ones((), dtype=p.dtype, device=p.device),
+                                )
+                            dk_t, one_t = scalar_cache[key]
+                            decay_factors.append(torch.where(pr > 0, dk_t, one_t))
                         torch._foreach_mul_(active_p, decay_factors)
                     torch._foreach_add_(active_p, o_dirs, alpha=-lr * scale)
                 else:
