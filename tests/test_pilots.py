@@ -45,8 +45,8 @@ def _write_synthetic_shards(root: Path, *, seq_len: int = 32, n_toks: int = 8192
 
 @pytest.mark.cpu
 def test_all_11_pilot_yamls_and_override_guards() -> None:
-    assert len(PILOT_FILES) == 11
-    assert sum(len(v) for v in PILOT_GROUPS.values()) == 11
+    assert len(PILOT_FILES) == 13
+    assert sum(len(v) for v in PILOT_GROUPS.values()) == 13
 
     # Load all 11 directly and verify exact docs/05 §2.2 pilot schedule.
     for key, fname in PILOT_FILES.items():
@@ -67,11 +67,17 @@ def test_all_11_pilot_yamls_and_override_guards() -> None:
     # Verify updated pilot group watchdog caps.
     assert HARD_MAX_JOB_USD == 2.75
     assert GROUP_MAX_JOB_USD == {
+        "adamw_low": 1.50,
         "adamw": 2.75,
         "muon": 2.75,
         "normuon": 0.85,
         "loop": 1.60,
     }
+
+    # Lower-bracket AdamW probe (adamw_low): exact LR grid, no upstream override needed.
+    lbl_low, adamw_low_cfgs, cap_low = resolve_pilot_configs(group="adamw_low")
+    assert lbl_low == "adamw_low" and cap_low == GROUP_MAX_JOB_USD["adamw_low"]
+    assert [c.adamw_lr for c in adamw_low_cfgs] == [1.5e-4, 3.0e-4]
 
     # Group A (adamw): exact LR grid, no upstream override needed.
     lbl, adamw_cfgs, cap_a = resolve_pilot_configs(group="adamw")

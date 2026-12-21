@@ -52,6 +52,8 @@ PILOT_TIMEOUT_S = 3600
 HARD_MAX_JOB_USD = 2.75
 
 PILOT_FILES: dict[str, str] = {
+    "p0a": "p0a_adamw_1p5e4.yaml",
+    "p0b": "p0b_adamw_3e4.yaml",
     "p1": "p1_adamw_6e4.yaml",
     "p2": "p2_adamw_1p5e3.yaml",
     "p3": "p3_adamw_3e3.yaml",
@@ -66,6 +68,7 @@ PILOT_FILES: dict[str, str] = {
 }
 
 PILOT_GROUPS: dict[str, tuple[str, ...]] = {
+    "adamw_low": ("p0a", "p0b"),
     "adamw": ("p1", "p2", "p3", "p4"),
     "muon": ("p5a", "p5b", "p5c", "p5d"),
     "normuon": ("p6",),
@@ -73,6 +76,7 @@ PILOT_GROUPS: dict[str, tuple[str, ...]] = {
 }
 
 GROUP_MAX_JOB_USD: dict[str, float] = {
+    "adamw_low": 1.50,
     "adamw": 2.75,
     "muon": 2.75,
     "normuon": 0.85,
