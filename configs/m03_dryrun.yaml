@@ -24,6 +24,6 @@ ema_start: 40
 ema_every: 5
 ema_decay: 0.95
 seed: 1337
-max_job_usd: 0.35
+max_job_usd: 0.50
 spike_limit: 20
 lr_status: DRYRUN_ONLY

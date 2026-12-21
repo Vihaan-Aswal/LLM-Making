@@ -19,8 +19,8 @@ from src.train.config import OptimizerChoice, TrainConfig  # noqa: E402
 from src.train.modal_common import (  # noqa: E402
     DEFAULT_CPU,
     DEFAULT_MEMORY_MIB,
+    H100_GPU,
     INDUCTOR_CACHE_DIR,
-    RTX_PRO_6000_GPU,
     RUNS_DIR,
     SHARDS_DIR,
     TRITON_CACHE_DIR,
@@ -36,7 +36,7 @@ from src.train.modal_guards import (  # noqa: E402
 from src.train.trainer import Stage1Trainer  # noqa: E402
 
 DRYRUN_TIMEOUT_S = 600
-DRYRUN_MAX_JOB_USD = 0.35
+DRYRUN_MAX_JOB_USD = 0.50
 FULL_TIMEOUT_S = 7200
 
 
@@ -72,7 +72,7 @@ if modal is not None:
     @app.function(
         image=image,
         **modal_safe_kwargs(
-            gpu=RTX_PRO_6000_GPU,
+            gpu=H100_GPU,
             cpu=DEFAULT_CPU,
             memory=DEFAULT_MEMORY_MIB,
             timeout=DRYRUN_TIMEOUT_S,
@@ -85,14 +85,17 @@ if modal is not None:
     )
     def run_m03_dryrun_remote() -> dict[str, Any]:
         """Run 25 steps -> atomic checkpoint -> fresh resume -> 25 steps (total 50)."""
+        import torch
+
         sys.path.insert(0, "/app")
         Path(INDUCTOR_CACHE_DIR).mkdir(parents=True, exist_ok=True)
         Path(TRITON_CACHE_DIR).mkdir(parents=True, exist_ok=True)
+        torch.cuda.reset_peak_memory_stats()
 
         cfg = TrainConfig.from_yaml("/app/configs/m03_dryrun.yaml")
         run_dir = Path(RUNS_DIR) / cfg.run_tag
         rate = estimate_all_in_rate_per_sec(
-            gpu=RTX_PRO_6000_GPU, cpu=DEFAULT_CPU, memory_mib=DEFAULT_MEMORY_MIB
+            gpu=H100_GPU, cpu=DEFAULT_CPU, memory_mib=DEFAULT_MEMORY_MIB
         )
         watchdog = CostWatchdog(
             max_job_usd=DRYRUN_MAX_JOB_USD,
@@ -127,10 +130,13 @@ if modal is not None:
         res_b = trainer_b.train(stop_after_steps=25)
         volume.commit()
 
+        peak_vram_gb = round(torch.cuda.max_memory_allocated() / 1e9, 2)
         jsonl_path = run_dir / "metrics.jsonl"
         lines = jsonl_path.read_text(encoding="utf-8").splitlines() if jsonl_path.exists() else []
         return {
             "run_tag": cfg.run_tag,
+            "gpu": H100_GPU,
+            "peak_vram_gb": peak_vram_gb,
             "resumed_from_step": resumed_meta["step"],
             "phase_a": res_a,
             "phase_b": res_b,
@@ -142,7 +148,7 @@ if modal is not None:
     @app.function(
         image=image,
         **modal_safe_kwargs(
-            gpu=RTX_PRO_6000_GPU,
+            gpu=H100_GPU,
             cpu=DEFAULT_CPU,
             memory=DEFAULT_MEMORY_MIB,
             timeout=FULL_TIMEOUT_S,
@@ -162,7 +168,7 @@ if modal is not None:
         micro_batch_2k: int | None = None,
         micro_batch_8k: int | None = None,
     ) -> dict[str, Any]:
-        """Run or resume a full Stage 1 YAML config on RTX PRO 6000."""
+        """Run or resume a full Stage 1 YAML config on H100 80GB."""
         sys.path.insert(0, "/app")
         Path(INDUCTOR_CACHE_DIR).mkdir(parents=True, exist_ok=True)
         Path(TRITON_CACHE_DIR).mkdir(parents=True, exist_ok=True)
@@ -178,7 +184,7 @@ if modal is not None:
         )
         run_dir = Path(RUNS_DIR) / cfg.run_tag
         rate = estimate_all_in_rate_per_sec(
-            gpu=RTX_PRO_6000_GPU, cpu=DEFAULT_CPU, memory_mib=DEFAULT_MEMORY_MIB
+            gpu=H100_GPU, cpu=DEFAULT_CPU, memory_mib=DEFAULT_MEMORY_MIB
         )
         watchdog = CostWatchdog(
             max_job_usd=cfg.max_job_usd,

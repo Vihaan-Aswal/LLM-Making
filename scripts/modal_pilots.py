@@ -32,8 +32,8 @@ from src.train.config import OptimizerChoice, TrainConfig  # noqa: E402
 from src.train.modal_common import (  # noqa: E402
     DEFAULT_CPU,
     DEFAULT_MEMORY_MIB,
+    H100_GPU,
     INDUCTOR_CACHE_DIR,
-    RTX_PRO_6000_GPU,
     RUNS_DIR,
     SHARDS_DIR,
     TRITON_CACHE_DIR,
@@ -76,7 +76,7 @@ GROUP_MAX_JOB_USD: dict[str, float] = {
     "adamw": 2.20,
     "muon": 2.20,
     "normuon": 0.70,
-    "loop": 1.20,
+    "loop": 1.40,
 }
 
 
@@ -343,7 +343,7 @@ if modal is not None:
     @app.function(
         image=image,
         **modal_safe_kwargs(
-            gpu=RTX_PRO_6000_GPU,
+            gpu=H100_GPU,
             cpu=DEFAULT_CPU,
             memory=DEFAULT_MEMORY_MIB,
             timeout=PILOT_TIMEOUT_S,
@@ -363,7 +363,7 @@ if modal is not None:
         micro_batch_2k: int | None = None,
         max_job_usd: float | None = None,
     ) -> dict[str, Any]:
-        """Run a Gate-1 pilot group sequentially inside one warm RTX PRO 6000 container."""
+        """Run a Gate-1 pilot group sequentially inside one warm H100 80GB container."""
         sys.path.insert(0, "/app")
         Path(INDUCTOR_CACHE_DIR).mkdir(parents=True, exist_ok=True)
         Path(TRITON_CACHE_DIR).mkdir(parents=True, exist_ok=True)
@@ -380,7 +380,7 @@ if modal is not None:
         )
         cap = default_cap if max_job_usd is None else min(HARD_MAX_JOB_USD, float(max_job_usd))
         rate = estimate_all_in_rate_per_sec(
-            gpu=RTX_PRO_6000_GPU, cpu=DEFAULT_CPU, memory_mib=DEFAULT_MEMORY_MIB
+            gpu=H100_GPU, cpu=DEFAULT_CPU, memory_mib=DEFAULT_MEMORY_MIB
         )
         summary = run_pilots_sequential(
             cfgs,

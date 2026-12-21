@@ -25,6 +25,6 @@ ema_start: 8106
 ema_every: 20
 ema_decay: 0.95
 seed: 1337
-max_job_usd: 8.5
+max_job_usd: 9.0
 spike_limit: 20
 lr_status: PENDING_ADR_011
