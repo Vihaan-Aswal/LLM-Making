@@ -11,6 +11,7 @@ import pytest
 
 from scripts.modal_pilots import (
     GROUP_MAX_JOB_USD,
+    HARD_MAX_JOB_USD,
     PILOT_FILES,
     PILOT_GROUPS,
     resolve_pilot_configs,
@@ -62,6 +63,15 @@ def test_all_11_pilot_yamls_and_override_guards() -> None:
             assert cfg.model == ("arm2_loop_p7a" if key == "p7a" else "arm2_loop_p7b")
         else:
             assert cfg.model == "arm0_dense"
+
+    # Verify updated pilot group watchdog caps.
+    assert HARD_MAX_JOB_USD == 2.75
+    assert GROUP_MAX_JOB_USD == {
+        "adamw": 2.75,
+        "muon": 2.75,
+        "normuon": 0.85,
+        "loop": 1.60,
+    }
 
     # Group A (adamw): exact LR grid, no upstream override needed.
     lbl, adamw_cfgs, cap_a = resolve_pilot_configs(group="adamw")
@@ -169,6 +179,9 @@ def test_pilot_sequential_runner_ranking_diagnostics_and_resume(tmp_path: Path) 
     assert summary["winner"] in ("dry_toy_dense", "dry_toy_loop_p7a")
     assert summary["ranked"][0]["val_bpb"] <= summary["ranked"][1]["val_bpb"]
     assert "| Rank |" in summary["markdown_table"]
+    for rec in summary["ranked"]:
+        assert isinstance(rec["max_grad_norm"], float) and rec["max_grad_norm"] >= 0.0
+        assert isinstance(rec["spike_steps"], int) and rec["spike_steps"] >= 0
 
     loop_rec = next(r for r in summary["ranked"] if r["run_tag"] == "dry_toy_loop_p7a")
     assert len(loop_rec["recursion_rms"]) == 3

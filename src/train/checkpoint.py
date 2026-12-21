@@ -21,6 +21,8 @@ import torch.nn.functional as F
 from tokenizers import Tokenizer
 
 from src.data.loader import ShardPool, compute_doc_pos_targets
+from src.model.layers import build_causal_flex_block_mask
+from src.model.looped import LoopedTransformerLM, _build_lpt_flex_block_mask
 from src.optim.ema import CPUTailEMA
 
 PROTECTED_MILESTONES: frozenset[str] = frozenset(
@@ -154,10 +156,16 @@ def eval_val_bpb(
     device: torch.device | str = "cuda",
     precision: str = "bf16",
     eos_token_id: int = 2,
+    compiled_model: Any | None = None,
 ) -> tuple[float, float]:
     """Evaluate (mean_ce_loss_nats, bits_per_byte) on val_pool using exact UTF-8 byte counts."""
-    was_training = model.training
-    model.eval()
+    base_model = unwrap_model(model)
+    was_training = base_model.training
+    base_model.eval()
+    runner = compiled_model if compiled_model is not None else model
+    use_compiled_flex = (
+        compiled_model is not None or hasattr(model, "_orig_mod")
+    ) and getattr(getattr(base_model, "config", None), "attn_backend", None) == "flex"
     saved_pool_state = val_pool.state_dict()
     val_pool.load_state_dict({"shard_idx": 0, "token_offset": 0})
 
@@ -173,11 +181,33 @@ def eval_val_bpb(
             raw_t = torch.from_numpy(np.stack(seqs, axis=0)).to(dev)
             inp, tgt, doc_id, pos_id = compute_doc_pos_targets(raw_t, eos_token_id=eos_token_id)
 
+            fwd_kwargs: dict[str, Any] = {"pos_id": pos_id, "doc_id": doc_id}
+            if use_compiled_flex:
+                mb_bsz, mb_len = inp.shape
+                fwd_kwargs["causal_block_mask"] = build_causal_flex_block_mask(
+                    bsz=mb_bsz,
+                    t_q=mb_len,
+                    t_k=mb_len,
+                    doc_id=doc_id,
+                    device=dev,
+                )
+                if (
+                    isinstance(base_model, LoopedTransformerLM)
+                    and base_model.config.n_loops >= 2
+                ):
+                    fwd_kwargs["lpt_block_mask"] = _build_lpt_flex_block_mask(
+                        bsz=mb_bsz,
+                        t_q=mb_len,
+                        lpt_window=base_model.config.lpt_window,
+                        doc_id=doc_id,
+                        device=dev,
+                    )
+
             if use_bf16:
                 with torch.amp.autocast("cuda", dtype=torch.bfloat16):
-                    logits, _ = model(inp, pos_id=pos_id, doc_id=doc_id)
+                    logits, _ = runner(inp, **fwd_kwargs)
             else:
-                logits, _ = model(inp, pos_id=pos_id, doc_id=doc_id)
+                logits, _ = runner(inp, **fwd_kwargs)
 
             nll = F.cross_entropy(
                 logits.reshape(-1, logits.shape[-1]),
@@ -197,7 +227,7 @@ def eval_val_bpb(
     finally:
         val_pool.load_state_dict(saved_pool_state)
         if was_training:
-            model.train()
+            base_model.train()
 
     mean_loss = total_nll_nats / max(1, total_valid_tokens)
     bpb = total_nll_nats / (max(1, total_utf8_bytes) * math.log(2.0))

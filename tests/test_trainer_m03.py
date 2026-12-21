@@ -291,3 +291,100 @@ def test_bf16_autocast_keeps_activations_bf16_and_logits_fp32() -> None:
         assert seen["final_norm"] == torch.bfloat16
         assert logits.dtype == torch.float32
         assert loss is not None and loss.dtype == torch.float32
+
+
+@pytest.mark.cpu
+def test_eval_val_bpb_compiled_flex_block_mask_and_parity(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import src.train.checkpoint as ckpt_mod
+    from src.data.loader import ShardPool
+    from src.model import DenseTransformerLM, toy_12m_config
+    from src.train.checkpoint import eval_val_bpb
+
+    shards_root = tmp_path / "shards"
+    _make_tiny_shards(shards_root, tokens_per_pool=400)
+    tok = verify_frozen_tokenizer(TOKENIZER_PATH)
+    pool = ShardPool(shards_root / "fineweb_val")
+
+    eager_model = DenseTransformerLM(toy_12m_config(attn_backend="sdpa"))
+    eager_loss, eager_bpb = eval_val_bpb(
+        eager_model,
+        pool,
+        tok,
+        seq_len=16,
+        batch_size=2,
+        num_batches=2,
+        device="cpu",
+        precision="fp32",
+    )
+
+    # Simulate a compiled flex model wrapper: verify causal_block_mask is pre-built
+    # and forwarded verbatim, while returning identical logits/metrics to eager.
+    flex_model = DenseTransformerLM(toy_12m_config(attn_backend="flex"))
+    flex_model.load_state_dict(eager_model.state_dict())
+    sentinel_mask = object()
+    monkeypatch.setattr(ckpt_mod, "build_causal_flex_block_mask", lambda **_kw: sentinel_mask)
+
+    seen_masks: list[object] = []
+
+    def fake_compiled_runner(inp: torch.Tensor, **kwargs: object) -> tuple[torch.Tensor, None]:
+        assert "causal_block_mask" in kwargs
+        seen_masks.append(kwargs["causal_block_mask"])
+        return eager_model(inp, pos_id=kwargs["pos_id"], doc_id=kwargs["doc_id"])  # type: ignore[arg-type]
+
+    comp_loss, comp_bpb = eval_val_bpb(
+        flex_model,
+        pool,
+        tok,
+        seq_len=16,
+        batch_size=2,
+        num_batches=2,
+        device="cpu",
+        precision="fp32",
+        compiled_model=fake_compiled_runner,
+    )
+    assert len(seen_masks) == 2 and all(m is sentinel_mask for m in seen_masks)
+    assert comp_loss == eager_loss
+    assert comp_bpb == eager_bpb
+
+
+@pytest.mark.sm75
+def test_eval_val_bpb_torch_compile_parity_sm75(tmp_path: Path) -> None:
+    if not torch.cuda.is_available():
+        pytest.skip("CUDA unavailable")
+
+    from src.data.loader import ShardPool
+    from src.model import DenseTransformerLM, toy_12m_config
+    from src.train.checkpoint import eval_val_bpb
+
+    shards_root = tmp_path / "shards"
+    _make_tiny_shards(shards_root, tokens_per_pool=400)
+    tok = verify_frozen_tokenizer(TOKENIZER_PATH)
+    pool = ShardPool(shards_root / "fineweb_val")
+
+    model = DenseTransformerLM(toy_12m_config(attn_backend="sdpa")).to("cuda")
+    eager_loss, eager_bpb = eval_val_bpb(
+        model,
+        pool,
+        tok,
+        seq_len=32,
+        batch_size=2,
+        num_batches=2,
+        device="cuda",
+        precision="fp32",
+    )
+    compiled = torch.compile(model)
+    comp_loss, comp_bpb = eval_val_bpb(
+        model,
+        pool,
+        tok,
+        seq_len=32,
+        batch_size=2,
+        num_batches=2,
+        device="cuda",
+        precision="fp32",
+        compiled_model=compiled,
+    )
+    assert comp_loss == pytest.approx(eager_loss, rel=1e-5, abs=1e-5)
+    assert comp_bpb == pytest.approx(eager_bpb, rel=1e-5, abs=1e-5)

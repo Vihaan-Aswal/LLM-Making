@@ -225,15 +225,34 @@ class Stage1Trainer:
             self.val_pool = ShardPool(val_dir)
         self.tokenizer = load_tokenizer(tokenizer_path) if tokenizer_path is not None else None
 
-        # Two static-shape compiled callables (T=2048 and T=8192) to avoid recompile churn.
+        # Static-shape compiled callables (T=2048, T=8192, and eval) to avoid recompile churn.
         self._compiled_2k: Any | None = None
         self._compiled_8k: Any | None = None
+        self._compiled_eval: Any | None = None
         if config.use_compile:
             self._compiled_2k = torch.compile(self.model)
             self._compiled_8k = torch.compile(self.model)
+            self._compiled_eval = torch.compile(self.model)
 
         self.step = 0
         self.tokens_seen = 0
+
+    def eval_validation(self, *, seq_len: int | None = None) -> tuple[float, float]:
+        """Run validation BPB using the compiled eval graph when use_compile=True."""
+        if self.val_pool is None or self.tokenizer is None:
+            raise ValueError("eval_validation requires both val_pool and tokenizer")
+        eval_len = min(self.curriculum_cfg.t_short if seq_len is None else seq_len, 2048)
+        return eval_val_bpb(
+            self.model,
+            self.val_pool,
+            self.tokenizer,
+            seq_len=eval_len,
+            batch_size=min(self.config.micro_batch_2k, 4),
+            num_batches=self.config.eval_batches,
+            device=self.device,
+            precision=self.config.precision,
+            compiled_model=self._compiled_eval,
+        )
 
     def _get_runner(self, seq_len: int) -> nn.Module:
         if not self.config.use_compile:
@@ -291,6 +310,11 @@ class Stage1Trainer:
         self.model.train()
         last_loss = float("nan")
         steps_completed = 0
+        max_grad_norm = 0.0
+        spike_steps = 0
+        last_val_loss: float | None = None
+        last_val_bpb: float | None = None
+        last_val_step: int | None = None
 
         while self.step < target_end:
             step_t0 = time.perf_counter()
@@ -361,6 +385,10 @@ class Stage1Trainer:
             grad_norm, gn_bb, gn_eng, clipped = _compute_grad_norm_and_clip(
                 self.model, self.config.grad_clip
             )
+            if math.isfinite(grad_norm) and grad_norm > max_grad_norm:
+                max_grad_norm = grad_norm
+            if grad_norm > self.watchdog.spike_threshold:
+                spike_steps += 1
 
             try:
                 est_usd = self.watchdog.check_step(
@@ -401,16 +429,10 @@ class Stage1Trainer:
                 and self.config.eval_every > 0
                 and self.step % self.config.eval_every == 0
             ):
-                val_loss, val_bpb = eval_val_bpb(
-                    self.model,
-                    self.val_pool,
-                    self.tokenizer,
-                    seq_len=min(seq_len, 2048),
-                    batch_size=min(self.config.micro_batch_2k, 4),
-                    num_batches=self.config.eval_batches,
-                    device=self.device,
-                    precision=self.config.precision,
-                )
+                val_loss, val_bpb = self.eval_validation(seq_len=min(seq_len, 2048))
+                last_val_loss = val_loss
+                last_val_bpb = val_bpb
+                last_val_step = self.step
 
             step_ms = (time.perf_counter() - step_t0) * 1000.0
             tok_per_s = (bsz * seq_len) / max(1e-6, step_ms / 1000.0)
@@ -461,6 +483,11 @@ class Stage1Trainer:
             "tokens_seen": self.tokens_seen,
             "steps_completed": steps_completed,
             "last_loss": last_loss,
+            "max_grad_norm": round(max_grad_norm, 6),
+            "spike_steps": spike_steps,
+            "last_val_loss": last_val_loss,
+            "last_val_bpb": last_val_bpb,
+            "last_val_step": last_val_step,
             "elapsed_s": round(time.perf_counter() - t_start, 3),
             "config_sha": self.config_sha,
         }

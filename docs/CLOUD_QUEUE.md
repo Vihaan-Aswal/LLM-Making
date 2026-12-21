@@ -31,15 +31,15 @@ Single source of truth for the complete **Stage 1 push-button launch sequence** 
   - **Month 2 (`Arm 2` + `Arm 3` + `Arm 4`):** `3 × $8.10` = **`$24.31 / $30.00`**.
 
 - [ ] **3. `M07` Gate-1 Pilots (`P1–P4`, `P5a–d`, `P6` → lock `ADR-010`) + Full `Arm 0` & `Arm 1`:**
-  - `uv run modal run scripts/modal_pilots.py --group adamw --micro-batch-2k <M06_MB2K>` *(cap `$2.20`, est. `~$1.52`)*
-  - `uv run modal run scripts/modal_pilots.py --group muon --adamw-lr <BEST_ADAMW> --micro-batch-2k <M06_MB2K>` *(cap `$2.20`, est. `~$1.52`)*
-  - `uv run modal run scripts/modal_pilots.py --group normuon --adamw-lr <BEST_ADAMW> --muon-lr <BEST_MUON> --micro-batch-2k <M06_MB2K>` *(cap `$0.70`, est. `~$0.38`)*
+  - `uv run modal run scripts/modal_pilots.py --group adamw` *(cap `$2.75`, est. `~$2.05`)*
+  - `uv run modal run scripts/modal_pilots.py --group muon --adamw-lr <BEST_ADAMW>` *(cap `$2.75`, est. `~$2.05`)*
+  - `uv run modal run scripts/modal_pilots.py --group normuon --adamw-lr <BEST_ADAMW> --muon-lr <BEST_MUON>` *(cap `$0.85`, est. `~$0.52`)*
   - Lock **`ADR-010`** from `logs/pilots/*_summary.md`
   - `uv run modal run scripts/modal_train_s1.py --config configs/arm0_dense_adamw.yaml --adamw-lr <BEST_ADAMW> --micro-batch-2k <M06_MB2K> --micro-batch-8k <M06_MB8K>` *(est. `~$6.68`, auto-resumes from `latest.pt`)*
   - `uv run modal run scripts/modal_train_s1.py --config configs/arm1_dense_muon.yaml --optimizer <ADR010_OPT> --adamw-lr <BEST_ADAMW> --muon-lr <BEST_MUON> --micro-batch-2k <M06_MB2K> --micro-batch-8k <M06_MB8K>` *(est. `~$6.84`)*
 
 - [ ] **4. `M09` Loop Pilots (`P7a–b` → lock `ADR-011`) + Full `Arm 2` *(End of Month 1, est. `~$25.19 / $30.00`)*:**
-  - `uv run modal run scripts/modal_pilots.py --group loop --optimizer <ADR010_OPT> --adamw-lr <BEST_ADAMW> --muon-lr <BEST_MUON> --micro-batch-2k <M06_MB2K>` *(cap `$1.20`, est. `~$0.76`)*
+  - `uv run modal run scripts/modal_pilots.py --group loop --optimizer <ADR010_OPT> --adamw-lr <BEST_ADAMW> --muon-lr <BEST_MUON>` *(cap `$1.60`, est. `~$1.05`)*
   - Lock **`ADR-011`** from `logs/pilots/loop_summary.md` (check `recursion_rms` & `c1_grad_norm_loops_2_3`)
   - `uv run modal run scripts/modal_train_s1.py --config configs/arm2_loop_lpt.yaml --optimizer <ADR010_OPT> --adamw-lr <BEST_ADAMW> --muon-lr <BEST_MUON> --micro-batch-2k <M06_MB2K> --micro-batch-8k <M06_MB8K>` *(est. `~$6.99`)*
 

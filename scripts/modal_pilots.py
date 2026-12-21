@@ -9,6 +9,7 @@ Do NOT execute on Modal until billing is active AND human approves.
 
 from __future__ import annotations
 
+import gc
 import json
 import math
 import sys
@@ -27,7 +28,6 @@ for _p in (REPO_ROOT, Path("/app")):
 
 from src.data.loader import CurriculumConfig, compute_doc_pos_targets  # noqa: E402
 from src.model.looped import LoopedTransformerLM  # noqa: E402
-from src.train.checkpoint import eval_val_bpb  # noqa: E402
 from src.train.config import OptimizerChoice, TrainConfig  # noqa: E402
 from src.train.modal_common import (  # noqa: E402
     DEFAULT_CPU,
@@ -49,7 +49,7 @@ from src.train.modal_guards import (  # noqa: E402
 from src.train.trainer import Stage1Trainer  # noqa: E402
 
 PILOT_TIMEOUT_S = 3600
-HARD_MAX_JOB_USD = 2.50
+HARD_MAX_JOB_USD = 2.75
 
 PILOT_FILES: dict[str, str] = {
     "p1": "p1_adamw_6e4.yaml",
@@ -73,10 +73,10 @@ PILOT_GROUPS: dict[str, tuple[str, ...]] = {
 }
 
 GROUP_MAX_JOB_USD: dict[str, float] = {
-    "adamw": 2.20,
-    "muon": 2.20,
-    "normuon": 0.70,
-    "loop": 1.40,
+    "adamw": 2.75,
+    "muon": 2.75,
+    "normuon": 0.85,
+    "loop": 1.60,
 }
 
 
@@ -224,7 +224,7 @@ def run_pilots_sequential(
     runs_root: str | Path,
     tokenizer_path: str | Path | None = None,
     device: str | torch.device = "cuda",
-    max_job_usd: float = 2.20,
+    max_job_usd: float = 2.75,
     rate_per_sec: float = 0.0,
     on_pilot_complete: Callable[[Path], None] | None = None,
     curriculum_config: CurriculumConfig | None = None,
@@ -271,17 +271,14 @@ def run_pilots_sequential(
 
         val_loss = None
         val_bpb = None
-        if trainer.val_pool is not None and trainer.tokenizer is not None:
-            val_loss, val_bpb = eval_val_bpb(
-                trainer.model,
-                trainer.val_pool,
-                trainer.tokenizer,
-                seq_len=min(trainer.curriculum_cfg.t_short, 2048),
-                batch_size=min(cfg.micro_batch_2k, 4),
-                num_batches=cfg.eval_batches,
-                device=trainer.device,
-                precision=cfg.precision,
-            )
+        if (
+            train_res.get("last_val_step") == trainer.step
+            and train_res.get("last_val_bpb") is not None
+        ):
+            val_loss = train_res["last_val_loss"]
+            val_bpb = train_res["last_val_bpb"]
+        elif trainer.val_pool is not None and trainer.tokenizer is not None:
+            val_loss, val_bpb = trainer.eval_validation()
 
         loop_diag = _loop_diagnostics_step(trainer)
         elapsed_s = time.perf_counter() - t0
@@ -297,6 +294,8 @@ def run_pilots_sequential(
             "total_steps": cfg.total_steps,
             "tokens_seen": train_res["tokens_seen"],
             "last_train_loss": train_res["last_loss"],
+            "max_grad_norm": train_res.get("max_grad_norm", 0.0),
+            "spike_steps": train_res.get("spike_steps", 0),
             "val_loss": round(float(val_loss), 6) if val_loss is not None else None,
             "val_bpb": round(float(val_bpb), 6) if val_bpb is not None else None,
             "tok_per_s": round(tok_per_s, 1),
@@ -310,6 +309,12 @@ def run_pilots_sequential(
         if on_pilot_complete is not None:
             on_pilot_complete(summary_file)
         records.append(rec)
+
+        del trainer
+        if torch.device(device).type == "cuda":
+            torch._dynamo.reset()
+            gc.collect()
+            torch.cuda.empty_cache()
 
     ranked = sorted(
         records,
