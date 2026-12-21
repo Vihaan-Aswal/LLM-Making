@@ -112,6 +112,63 @@ class ShardPool:
             rem += self._shards[idx][1]
         return rem
 
+    def _advance_cursor(self, n_tokens: int) -> None:
+        adv = n_tokens
+        while adv > 0:
+            avail = self._shards[self.shard_idx][1] - self.token_offset
+            step = min(adv, avail)
+            self.token_offset += step
+            adv -= step
+            if self.token_offset == self._shards[self.shard_idx][1]:
+                self.shard_idx += 1
+                self.token_offset = 0
+
+    def _read_contiguous_into(self, dst: np.ndarray, need: int) -> None:
+        filled = 0
+        cur_shard = self.shard_idx
+        cur_off = self.token_offset
+        while filled < need:
+            mm = self._get_mmap(cur_shard)
+            avail = mm.shape[0] - cur_off
+            take = min(need - filled, avail)
+            dst[filled : filled + take] = mm[cur_off : cur_off + take]
+            filled += take
+            cur_off += take
+            if cur_off == mm.shape[0]:
+                cur_shard += 1
+                cur_off = 0
+
+    def read_seq_into_u16(self, seq_len: int, dst: np.ndarray) -> None:
+        """Read seq_len + 1 tokens directly into pre-allocated uint16 dst [seq_len + 1]."""
+        need = seq_len + 1
+        if self.remaining_tokens() < need:
+            raise EOFError(
+                f"Pool {self.pool_name!r} exhausted: need {need} tokens, "
+                f"have {self.remaining_tokens()} (R_D=0 forbids silent wrap-around)."
+            )
+        self._read_contiguous_into(dst, need)
+        self._advance_cursor(seq_len)
+
+    def read_batch_u16(self, batch_size: int, seq_len: int) -> np.ndarray:
+        """Bulk-read batch_size overlapping [seq_len + 1] windows into one uint16 buffer.
+
+        Matches batch_size sequential read_seq(seq_len) calls identically while avoiding
+        per-sequence allocations and np.stack copies.
+        """
+        total_adv = batch_size * seq_len
+        need = total_adv + 1
+        if self.remaining_tokens() < need:
+            raise EOFError(
+                f"Pool {self.pool_name!r} exhausted: need {need} tokens, "
+                f"have {self.remaining_tokens()} (R_D=0 forbids silent wrap-around)."
+            )
+        flat = np.empty(need, dtype=UINT16_DTYPE)
+        self._read_contiguous_into(flat, need)
+        self._advance_cursor(total_adv)
+        # Zero-copy strided view matching sequential overlapping [b*T : b*T + T + 1] slices.
+        out = np.lib.stride_tricks.sliding_window_view(flat, seq_len + 1)[::seq_len]
+        return out[:batch_size]
+
     def read_seq(self, seq_len: int) -> np.ndarray:
         """Read seq_len + 1 contiguous tokens and advance cursor by seq_len (no repeats)."""
         need = seq_len + 1
@@ -121,30 +178,8 @@ class ShardPool:
                 f"have {self.remaining_tokens()} (R_D=0 forbids silent wrap-around)."
             )
         out = np.empty(need, dtype=np.int64)
-        filled = 0
-        cur_shard = self.shard_idx
-        cur_off = self.token_offset
-        while filled < need:
-            mm = self._get_mmap(cur_shard)
-            avail = mm.shape[0] - cur_off
-            take = min(need - filled, avail)
-            out[filled : filled + take] = mm[cur_off : cur_off + take]
-            filled += take
-            cur_off += take
-            if cur_off == mm.shape[0]:
-                cur_shard += 1
-                cur_off = 0
-
-        # Advance persistent cursor by seq_len so last target becomes next sequence's first input.
-        adv = seq_len
-        while adv > 0:
-            avail = self._shards[self.shard_idx][1] - self.token_offset
-            step = min(adv, avail)
-            self.token_offset += step
-            adv -= step
-            if self.token_offset == self._shards[self.shard_idx][1]:
-                self.shard_idx += 1
-                self.token_offset = 0
+        self._read_contiguous_into(out, need)
+        self._advance_cursor(seq_len)
         return out
 
     def state_dict(self) -> dict[str, int]:
@@ -235,9 +270,12 @@ class CurriculumDataLoader:
         self,
         shards_root: str | Path,
         config: CurriculumConfig | None = None,
+        *,
+        pin_memory: bool = False,
     ) -> None:
         self.shards_root = Path(shards_root)
         self.config = config or CurriculumConfig()
+        self.pin_memory = bool(pin_memory)
         self.step = 0
         self._rng = random.Random(self.config.seed)
 
@@ -279,14 +317,21 @@ class CurriculumDataLoader:
         else:
             pool_names = self._plan_cooldown_pools(batch_size)
 
-        raw = np.stack(
-            [self.pools[name].read_seq(seq_len) for name in pool_names],
-            axis=0,
-        )  # [B, T+1]
-        raw_t = torch.from_numpy(raw)
+        if len(set(pool_names)) == 1:
+            raw_u16 = self.pools[pool_names[0]].read_batch_u16(batch_size, seq_len)
+        else:
+            raw_u16 = np.empty((batch_size, seq_len + 1), dtype=UINT16_DTYPE)
+            for row_i, name in enumerate(pool_names):
+                self.pools[name].read_seq_into_u16(seq_len, raw_u16[row_i])
+        raw_t = torch.from_numpy(raw_u16.astype(np.int64))
         input_ids, targets, doc_ids, pos_ids = compute_doc_pos_targets(
             raw_t, eos_token_id=self.config.eos_token_id
         )
+        if self.pin_memory and torch.cuda.is_available():
+            input_ids = input_ids.pin_memory()
+            targets = targets.pin_memory()
+            doc_ids = doc_ids.pin_memory()
+            pos_ids = pos_ids.pin_memory()
         batch = {
             "step": self.step,
             "phase": phase,

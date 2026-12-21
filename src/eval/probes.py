@@ -122,6 +122,19 @@ def generate_needle_prompts(
     """
     rng = random.Random(seed)
     out: dict[int, list[NeedleSample]] = {}
+    # Pre-tokenize the 12 constant distractor sentences once (avoids ~210k redundant encodes).
+    distractor_ids: tuple[list[int], ...] = tuple(
+        list(tokenizer.encode(f" {s}").ids) for s in _DISTRACTOR_SENTENCES
+    )
+    n_distractors = len(distractor_ids)
+
+    def _build_filler(n_toks: int, seed_offset: int) -> list[int]:
+        buf: list[int] = []
+        sent_idx = seed_offset
+        while len(buf) < n_toks:
+            buf.extend(distractor_ids[sent_idx % n_distractors])
+            sent_idx += 1
+        return buf[:n_toks]
 
     for target_len in lengths:
         if target_len <= min_distance + 24:
@@ -149,15 +162,6 @@ def generate_needle_prompts(
             assert suffix_budget >= min_distance, (
                 f"suffix_budget={suffix_budget} < min_distance={min_distance}"
             )
-
-            def _build_filler(n_toks: int, seed_offset: int) -> list[int]:
-                buf: list[int] = []
-                sent_idx = seed_offset
-                while len(buf) < n_toks:
-                    sent = f" { _DISTRACTOR_SENTENCES[sent_idx % len(_DISTRACTOR_SENTENCES)] }"
-                    buf.extend(tokenizer.encode(sent).ids)
-                    sent_idx += 1
-                return buf[:n_toks]
 
             prefix_ids = _build_filler(prefix_budget, rng.randint(0, 999))
             suffix_ids = _build_filler(suffix_budget, rng.randint(0, 999))

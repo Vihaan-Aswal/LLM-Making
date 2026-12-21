@@ -97,12 +97,15 @@ class TinyLLMLM(LM):
         doc_id: torch.Tensor | None,
         kv_cache: Any | None = None,
         engram_history: Any | None = None,
+        logits_to_keep: int | torch.Tensor | None = None,
     ) -> torch.Tensor:
         kwargs: dict[str, Any] = {"pos_id": pos_id}
         if doc_id is not None:
             kwargs["doc_id"] = doc_id
         if kv_cache is not None:
             kwargs["kv_cache"] = kv_cache
+        if logits_to_keep is not None:
+            kwargs["logits_to_keep"] = logits_to_keep
         if _model_has_engram(self.model):
             if engram_history is not None:
                 kwargs["engram_history"] = engram_history
@@ -163,6 +166,7 @@ class TinyLLMLM(LM):
         # Zero pad contamination: valid tokens in doc_id=0, pad tokens isolated in doc_id=1.
         doc_id = torch.ones((bsz, max_len), dtype=torch.int64, device=self.device)
         pos_id = torch.zeros((bsz, max_len), dtype=torch.int64, device=self.device)
+        cont_mask = torch.zeros((bsz, max_len), dtype=torch.bool, device=self.device)
 
         for i, (ctx, cont) in enumerate(items):
             full = ctx + cont
@@ -170,19 +174,29 @@ class TinyLLMLM(LM):
             inp[i, :length] = torch.tensor(full, dtype=torch.int64, device=self.device)
             doc_id[i, :length] = 0
             pos_id[i, :length] = torch.arange(length, dtype=torch.int64, device=self.device)
+            c_len = len(ctx)
+            k_len = len(cont)
+            if k_len > 0:
+                cont_mask[i, c_len - 1 : c_len + k_len - 1] = True
 
-        logits = self._forward_logits(inp, pos_id=pos_id, doc_id=doc_id)  # [B, T, V]
-        log_probs = F.log_softmax(logits, dim=-1)  # [B, T, V]
+        if not bool(cont_mask.any().item()):
+            return [(0.0, True)] * bsz
+
+        # Project & log_softmax ONLY continuation token positions (skip context & <|pad|>).
+        logits = self._forward_logits(
+            inp, pos_id=pos_id, doc_id=doc_id, logits_to_keep=cont_mask
+        )  # [N_cont, V]
+        log_probs = F.log_softmax(logits, dim=-1)  # [N_cont, V]
 
         results: list[tuple[float, bool]] = []
-        for i, (ctx, cont) in enumerate(items):
-            c_len = len(ctx)
+        cursor = 0
+        for _ctx, cont in items:
             k_len = len(cont)
             if k_len == 0:
                 results.append((0.0, True))
                 continue
-            # Predict positions [c_len .. c_len + k_len - 1] from logits [c_len - 1 .. -2].
-            pred_slice = log_probs[i, c_len - 1 : c_len + k_len - 1, :]  # [k_len, V]
+            pred_slice = log_probs[cursor : cursor + k_len, :]  # [k_len, V]
+            cursor += k_len
             tgt_ids = torch.tensor(cont, dtype=torch.int64, device=self.device)
             tok_lps = pred_slice.gather(dim=-1, index=tgt_ids.unsqueeze(-1)).squeeze(-1)
             sum_lp = float(tok_lps.sum().item())
@@ -291,7 +305,12 @@ class TinyLLMLM(LM):
             inp = torch.tensor([ctx_ids], dtype=torch.int64, device=self.device)
             pos = torch.arange(p_len, dtype=torch.int64, device=self.device).unsqueeze(0)
             logits = self._forward_logits(
-                inp, pos_id=pos, doc_id=None, kv_cache=kv_cache, engram_history=eng_hist
+                inp,
+                pos_id=pos,
+                doc_id=None,
+                kv_cache=kv_cache,
+                engram_history=eng_hist,
+                logits_to_keep=1,
             )
             next_tok = int(logits[0, -1, :].argmax(dim=-1).item())
 

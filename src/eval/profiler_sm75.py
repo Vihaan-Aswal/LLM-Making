@@ -256,6 +256,7 @@ def _chunked_prefill(
                 kwargs["engram_history"] = eng_hist
             if engram_offload is not None:
                 kwargs["engram_offload"] = engram_offload
+        kwargs["logits_to_keep"] = 1
         last_logits, _ = model(chunk, **kwargs)
     assert last_logits is not None
     return last_logits
@@ -396,16 +397,20 @@ def _run_one_decode(
 
     next_tok = logits[:, -1:, :].argmax(dim=-1)  # [1, 1]
     use_ovl = overlap_stream and has_engram and engram_offload is not None and s_copy is not None
+    eng_ready_ev = torch.cuda.Event() if use_ovl else None
     for step in range(decode_len):
         cur_pos = p_len + step
         pos_t = torch.tensor([[cur_pos]], device=dev, dtype=torch.int64)
-        kwargs: dict[str, Any] = {"pos_id": pos_t, "kv_cache": kv_cache}
+        kwargs: dict[str, Any] = {"pos_id": pos_t, "kv_cache": kv_cache, "logits_to_keep": 1}
         if has_engram:
             if eng_hist is not None:
                 kwargs["engram_history"] = eng_hist
             if use_ovl:
-                # Prefetch Engram lookup on Stream 1 while GPU runs prelude setup on Stream 0.
-                assert s_copy is not None and s_comp is not None
+                # True 2-stream overlap: launch Layer-2 Engram lookup on s_copy BEFORE
+                # Prelude Layers 0..1 start on main_stream; Layer 2 waits on eng_ready_ev.
+                assert s_copy is not None and eng_ready_ev is not None
+                main_stream = torch.cuda.current_stream(dev)
+                s_copy.wait_stream(main_stream)
                 with torch.cuda.stream(s_copy):
                     flat_idx, _v2, _v3 = model.engram.compute_ngram_indices(  # type: ignore[union-attr]
                         next_tok, history=eng_hist
@@ -413,11 +418,11 @@ def _run_one_decode(
                     e_pre = engram_offload.lookup(
                         flat_idx, stream=s_copy, out_dtype=kv_dtype
                     )
-                with torch.cuda.stream(s_comp):
-                    s_comp.wait_stream(s_copy)
-                    kwargs["engram_offload"] = engram_offload
-                    _ = e_pre
-                    logits, _ = model(next_tok, **kwargs)
+                    eng_ready_ev.record(s_copy)
+                e_pre.record_stream(main_stream)
+                kwargs["precomputed_e_raw"] = e_pre
+                kwargs["engram_ready_event"] = eng_ready_ev
+                logits, _ = model(next_tok, **kwargs)
             elif engram_offload is not None:
                 kwargs["engram_offload"] = engram_offload
                 logits, _ = model(next_tok, **kwargs)

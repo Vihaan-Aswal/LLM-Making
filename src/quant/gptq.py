@@ -91,7 +91,8 @@ def gptq_quantize_weight(
     dev = weight.device
     w_orig = weight.detach().float()
     w = w_orig.clone()
-    h = hessian.detach().to(device=dev, dtype=torch.float32)
+    # Clone so zeroing dead-column diagonals never mutates a shared sibling Hessian.
+    h = hessian.detach().to(device=dev, dtype=torch.float32).clone()
 
     # Zero dead columns identically to reference GPTQ.
     dead = torch.diagonal(h) == 0
@@ -164,6 +165,17 @@ def _unpack_batch(batch: Any, device: torch.device) -> tuple[torch.Tensor, dict[
     raise TypeError(f"Unsupported calibration batch type: {type(batch)}")
 
 
+_SIBLING_HESSIAN_GROUP: dict[str, str] = {
+    "w_q": "qkv",
+    "w_k": "qkv",
+    "w_v": "qkv",
+    "w_gate": "gate_up",
+    "w_up": "gate_up",
+    "w_k_eng": "eng_kv",
+    "w_v_eng": "eng_kv",
+}
+
+
 @torch.no_grad()
 def collect_hessians(
     model: nn.Module,
@@ -175,6 +187,9 @@ def collect_hessians(
 
     mode="one_step":   on shared looped core blocks, accumulate ONLY recursion t=1 (H_0).
     mode="trajectory": accumulate across ALL recursions t=1..R (H_deploy = sum_t H_t).
+
+    Shares identical input Hessians across sibling projections receiving the same post-norm
+    activations: (w_q, w_k, w_v), (w_gate, w_up), and (w_k_eng, w_v_eng).
     """
     if mode not in ("one_step", "trajectory"):
         raise ValueError(f"Unsupported Hessian mode={mode!r}")
@@ -187,6 +202,8 @@ def collect_hessians(
     counts: dict[str, int] = {}
     call_counter: dict[str, int] = {}
     handles: list[torch.utils.hooks.RemovableHandle] = []
+    group_leader: dict[tuple[int, str], str] = {}
+    sibling_to_leader: dict[str, str] = {}
 
     def _make_hook(name: str, k_dim: int):
         hessians[name] = torch.zeros((k_dim, k_dim), dtype=torch.float32, device=device)
@@ -203,7 +220,15 @@ def collect_hessians(
 
         return _hook
 
-    for name, _parent, _attr, lin in iter_quantizable_linears(model):
+    for name, parent, attr, lin in iter_quantizable_linears(model):
+        group_tag = _SIBLING_HESSIAN_GROUP.get(attr)
+        if group_tag is not None:
+            key = (id(parent), group_tag)
+            leader = group_leader.get(key)
+            if leader is not None:
+                sibling_to_leader[name] = leader
+                continue
+            group_leader[key] = name
         handles.append(lin.register_forward_hook(_make_hook(name, lin.in_features)))
 
     try:
@@ -217,9 +242,11 @@ def collect_hessians(
         if was_training:
             model.train()
 
-    for name, h_acc in hessians.items():
+    for name, h_acc in list(hessians.items()):
         n = max(1, counts[name])
         hessians[name] = h_acc * (2.0 / float(n))
+    for sib_name, leader_name in sibling_to_leader.items():
+        hessians[sib_name] = hessians[leader_name]
     return hessians
 
 

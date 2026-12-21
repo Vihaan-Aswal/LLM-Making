@@ -25,6 +25,8 @@ from src.model.layers import (
     RMSNorm,
     SwiGLU,
     TransformerBlock,
+    build_causal_flex_block_mask,
+    build_causal_sdpa_mask,
 )
 
 
@@ -386,10 +388,13 @@ class LoopedCoreBlock(nn.Module):
         pos_id: torch.Tensor,
         doc_id: torch.Tensor | None = None,
         kv_cache: LPTKVCache | None = None,
+        cos_sin: tuple[torch.Tensor, torch.Tensor] | None = None,
+        causal_block_mask: Any | None = None,
+        causal_sdpa_mask: tuple[torch.Tensor | None, bool] | None = None,
     ) -> tuple[torch.Tensor, tuple[torch.Tensor, torch.Tensor]]:
         """Recursion t=1: causal attention writing C^(1)=(K^(1), V^(1)) IN THE AUTOGRAD GRAPH."""
         bsz, t_q, _d = x.shape
-        q, k, v = self.attn.project_qkv(self.attn_norm(x), pos_id)
+        q, k, v = self.attn.project_qkv(self.attn_norm(x), pos_id, cos_sin=cos_sin)
         # Retain C^(1) strictly in autograd graph — NEVER .detach() ([P09] Table 6)!
         c1: tuple[torch.Tensor, torch.Tensor] = (k, v)
 
@@ -402,11 +407,16 @@ class LoopedCoreBlock(nn.Module):
 
         t_k = k_attn.shape[2]
         if self.attn_backend == "flex" and kv_cache is None:
-            out = self.attn._flex_attention(q, k_attn, v_attn, doc_id)  # [B, n_q, T, d_head]
+            out = self.attn._flex_attention(
+                q, k_attn, v_attn, doc_id, block_mask=causal_block_mask
+            )  # [B, n_q, T, d_head]
         else:
-            attn_mask, is_causal = self.attn._build_sdpa_mask(
-                t_q=t_q, t_k=t_k, offset=offset, doc_id=doc_id, device=q.device
-            )
+            if causal_sdpa_mask is not None and kv_cache is None:
+                attn_mask, is_causal = causal_sdpa_mask
+            else:
+                attn_mask, is_causal = self.attn._build_sdpa_mask(
+                    t_q=t_q, t_k=t_k, offset=offset, doc_id=doc_id, device=q.device
+                )
             out = F.scaled_dot_product_attention(
                 q, k_attn, v_attn, attn_mask=attn_mask, is_causal=is_causal, enable_gqa=True
             )  # [B, n_q, T, d_head]
@@ -424,13 +434,14 @@ class LoopedCoreBlock(nn.Module):
         loop_t: int,
         doc_id: torch.Tensor | None = None,
         kv_cache: LPTKVCache | None = None,
+        cos_sin: tuple[torch.Tensor, torch.Tensor] | None = None,
         lpt_block_mask: Any | None = None,
         lpt_sdpa_mask: torch.Tensor | None = None,
         capture_c1_grads: list[tuple[int, int, torch.Tensor, torch.Tensor]] | None = None,
     ) -> torch.Tensor:
         """Recursions t >= 2: single-softmax LPT attention over C^(1)_<=i U C^(t)_window."""
         bsz, t_q, _d = x.shape
-        q, k_t, v_t = self.attn.project_qkv(self.attn_norm(x), pos_id)
+        q, k_t, v_t = self.attn.project_qkv(self.attn_norm(x), pos_id, cos_sin=cos_sin)
 
         if kv_cache is not None:
             offset = kv_cache.seq_pos
@@ -622,10 +633,11 @@ class LoopedTransformerLM(nn.Module):
         kv_cache: LPTKVCache,
         is_coda: bool,
         idx: int,
+        cos_sin: tuple[torch.Tensor, torch.Tensor] | None = None,
     ) -> torch.Tensor:
         """Run a Prelude or Coda TransformerBlock against LPTKVCache buffers."""
         bsz, t_q, _d = x.shape
-        q, k, v = block.attn.project_qkv(block.attn_norm(x), pos_id)
+        q, k, v = block.attn.project_qkv(block.attn_norm(x), pos_id, cos_sin=cos_sin)
         offset = kv_cache.seq_pos
         if is_coda:
             k_full, v_full = kv_cache.update_coda(idx, k, v)
@@ -674,15 +686,23 @@ class LoopedTransformerLM(nn.Module):
         engram_history: EngramDecodeHistory | None = None,
         unplug_engram: bool = False,
         engram_offload: object | None = None,
+        precomputed_e_raw: torch.Tensor | None = None,
+        engram_ready_event: torch.cuda.Event | None = None,
         return_engram_telemetry: bool = False,
         return_diagnostics: bool = False,
         capture_c1_grads: list[tuple[int, int, torch.Tensor, torch.Tensor]] | None = None,
         n_loops_override: int | None = None,
         capture_recursion_states: list[torch.Tensor] | None = None,
+        causal_block_mask: Any | None = None,
+        causal_sdpa_mask: tuple[torch.Tensor | None, bool] | None = None,
+        lpt_block_mask: Any | None = None,
+        logits_to_keep: int | torch.Tensor | None = None,
     ) -> (
         tuple[torch.Tensor, torch.Tensor | None]
         | tuple[torch.Tensor, torch.Tensor | None, dict[str, Any]]
     ):
+        if logits_to_keep is not None and targets is not None:
+            raise ValueError("logits_to_keep cannot be combined with targets")
         bsz, seq_len = input_ids.shape  # [B, T]
         effective_loops = (
             self.config.n_loops if n_loops_override is None else int(n_loops_override)
@@ -699,6 +719,47 @@ class LoopedTransformerLM(nn.Module):
                 .expand(bsz, seq_len)
             )  # [B, T]
 
+        # Hoist PartialRoPE (cos, sin) once per forward pass.
+        ref_blocks = self.prelude_blocks or self.core_blocks or self.coda_blocks
+        cos_sin = ref_blocks[0].attn.rope.compute_cos_sin(pos_id) if ref_blocks else None
+
+        # Hoist causal and LPT attention masks once per forward pass (outside layers).
+        lpt_sdpa_mask = None
+        if kv_cache is None:
+            if self.config.attn_backend == "flex":
+                if causal_block_mask is None:
+                    causal_block_mask = build_causal_flex_block_mask(
+                        bsz=bsz,
+                        t_q=seq_len,
+                        t_k=seq_len,
+                        doc_id=doc_id,
+                        device=input_ids.device,
+                    )
+                if effective_loops >= 2 and lpt_block_mask is None:
+                    lpt_block_mask = _build_lpt_flex_block_mask(
+                        bsz=bsz,
+                        t_q=seq_len,
+                        lpt_window=self.config.lpt_window,
+                        doc_id=doc_id,
+                        device=input_ids.device,
+                    )
+            else:
+                if causal_sdpa_mask is None:
+                    causal_sdpa_mask = build_causal_sdpa_mask(
+                        t_q=seq_len,
+                        t_k=seq_len,
+                        offset=0,
+                        doc_id=doc_id,
+                        device=input_ids.device,
+                    )
+                if effective_loops >= 2:
+                    lpt_sdpa_mask = build_lpt_sdpa_mask(
+                        t_q=seq_len,
+                        lpt_window=self.config.lpt_window,
+                        doc_id=doc_id,
+                        device=input_ids.device,
+                    )
+
         x = self.wte(input_ids)  # [B, T, d_model]
 
         # 1. Prelude (unique layers, full causal KV).
@@ -712,9 +773,17 @@ class LoopedTransformerLM(nn.Module):
                     kv_cache=kv_cache,
                     is_coda=False,
                     idx=idx,
+                    cos_sin=cos_sin,
                 )
             else:
-                x = block(x, pos_id=pos_id, doc_id=doc_id)
+                x = block(
+                    x,
+                    pos_id=pos_id,
+                    doc_id=doc_id,
+                    cos_sin=cos_sin,
+                    causal_block_mask=causal_block_mask,
+                    causal_sdpa_mask=causal_sdpa_mask,
+                )
 
         # Layer-2 Engram injection immediately after Prelude (Arm 4 Hero, ADR-006).
         if self.engram is not None:
@@ -725,28 +794,10 @@ class LoopedTransformerLM(nn.Module):
                 history=engram_history,
                 unplug=unplug_engram,
                 offload_table=engram_offload,
+                precomputed_e_raw=precomputed_e_raw,
+                engram_ready_event=engram_ready_event,
                 return_telemetry=return_engram_telemetry,
             )
-
-        # Build shared LPT attention mask once per forward pass (reused across loops t >= 2).
-        lpt_block_mask = None
-        lpt_sdpa_mask = None
-        if kv_cache is None and effective_loops >= 2:
-            if self.config.attn_backend == "flex":
-                lpt_block_mask = _build_lpt_flex_block_mask(
-                    bsz=bsz,
-                    t_q=seq_len,
-                    lpt_window=self.config.lpt_window,
-                    doc_id=doc_id,
-                    device=x.device,
-                )
-            else:
-                lpt_sdpa_mask = build_lpt_sdpa_mask(
-                    t_q=seq_len,
-                    lpt_window=self.config.lpt_window,
-                    doc_id=doc_id,
-                    device=x.device,
-                )
 
         # 2. Shared Middle Core (t=1 writes C^(1) in autograd graph; t>=2 attends LPT).
         recursion_rms: list[float] = []
@@ -755,7 +806,15 @@ class LoopedTransformerLM(nn.Module):
         ]
 
         for core_idx, block in enumerate(self.core_blocks):
-            x, c1 = block.forward_t1(x, pos_id=pos_id, doc_id=doc_id, kv_cache=kv_cache)
+            x, c1 = block.forward_t1(
+                x,
+                pos_id=pos_id,
+                doc_id=doc_id,
+                kv_cache=kv_cache,
+                cos_sin=cos_sin,
+                causal_block_mask=causal_block_mask,
+                causal_sdpa_mask=causal_sdpa_mask,
+            )
             c1_bank[core_idx] = c1
         if capture_recursion_states is not None:
             capture_recursion_states.append(x.detach().float())
@@ -773,6 +832,7 @@ class LoopedTransformerLM(nn.Module):
                     loop_t=loop_t,
                     doc_id=doc_id,
                     kv_cache=kv_cache,
+                    cos_sin=cos_sin,
                     lpt_block_mask=lpt_block_mask,
                     lpt_sdpa_mask=lpt_sdpa_mask,
                     capture_c1_grads=capture_c1_grads,
@@ -786,17 +846,39 @@ class LoopedTransformerLM(nn.Module):
         for idx, block in enumerate(self.coda_blocks):
             if kv_cache is not None:
                 x = self._forward_block_cached(
-                    block, x, pos_id=pos_id, doc_id=doc_id, kv_cache=kv_cache, is_coda=True, idx=idx
+                    block,
+                    x,
+                    pos_id=pos_id,
+                    doc_id=doc_id,
+                    kv_cache=kv_cache,
+                    is_coda=True,
+                    idx=idx,
+                    cos_sin=cos_sin,
                 )
             else:
-                x = block(x, pos_id=pos_id, doc_id=doc_id)
+                x = block(
+                    x,
+                    pos_id=pos_id,
+                    doc_id=doc_id,
+                    cos_sin=cos_sin,
+                    causal_block_mask=causal_block_mask,
+                    causal_sdpa_mask=causal_sdpa_mask,
+                )
 
         if kv_cache is not None:
             kv_cache.advance(seq_len)
 
-        h = self.final_norm(x)  # [B, T, d_model]
+        if logits_to_keep is not None:
+            if isinstance(logits_to_keep, int):
+                x = x[:, -logits_to_keep:, :]
+            elif logits_to_keep.dtype == torch.bool:
+                x = x[logits_to_keep]
+            else:
+                x = x[:, logits_to_keep, :]
+
+        h = self.final_norm(x)  # [B, T_kept, d_model] or [N_sel, d_model]
         # Final-recursion FP32 CE logits only ([P09], [P11], [U05]).
-        logits = F.linear(h, self.wte.weight).float()  # [B, T, V]
+        logits = F.linear(h, self.wte.weight).float()  # [B, T_kept, V] or [N_sel, V]
 
         loss: torch.Tensor | None = None
         if targets is not None:

@@ -69,6 +69,22 @@ def ns5_bmm(
     return _quintic_bmm(u_batch, NS5_COEFFS, safety=1.0, compute_dtype=compute_dtype)
 
 
+_COMPILED_QUINTIC_CACHE: dict[str, Any] = {}
+
+
+def _get_quintic_bmm_fn(variant: MuonVariant, is_cuda: bool) -> Any:
+    """Return compiled quintic matrix-sign function on SM80+ CUDA (eager fallback elsewhere)."""
+    base_fn = polar5_bmm if variant == "polar5" else ns5_bmm
+    if not is_cuda or torch.cuda.get_device_capability()[0] < 8:
+        return base_fn
+    if variant not in _COMPILED_QUINTIC_CACHE:
+        try:
+            _COMPILED_QUINTIC_CACHE[variant] = torch.compile(base_fn)
+        except Exception:
+            _COMPILED_QUINTIC_CACHE[variant] = base_fn
+    return _COMPILED_QUINTIC_CACHE[variant]
+
+
 class ShapeBatchedMuon(torch.optim.Optimizer):
     """Shape-batched bmm Split-Muon supporting 'polar5' and 'normuon_ns5' variants."""
 
@@ -163,7 +179,10 @@ class ShapeBatchedMuon(torch.optim.Optimizer):
             normuon_beta = float(group["normuon_beta"])
 
             for entry in self._bmm_groups[g_idx]:
-                active: list[tuple[torch.nn.Parameter, bool, torch.Tensor]] = []
+                active_p: list[torch.nn.Parameter] = []
+                active_tr: list[bool] = []
+                active_g: list[torch.Tensor] = []
+                active_buf: list[torch.Tensor] = []
                 for p, tr in zip(entry["params"], entry["transposes"], strict=True):
                     if p.grad is None:
                         continue
@@ -171,36 +190,52 @@ class ShapeBatchedMuon(torch.optim.Optimizer):
                     st = self.state[p]
                     if "momentum_buffer" not in st:
                         st["momentum_buffer"] = torch.zeros_like(g)
-                    buf = st["momentum_buffer"]
-                    buf.mul_(beta).add_(g)
-                    u_in = g.add(buf, alpha=beta) if nesterov else buf
-                    u_oriented = u_in.transpose(-2, -1) if tr else u_in  # [r, c] with r <= c
-                    active.append((p, tr, u_oriented))
+                    active_p.append(p)
+                    active_tr.append(tr)
+                    active_g.append(g)
+                    active_buf.append(st["momentum_buffer"])
 
-                if not active:
+                if not active_p:
                     continue
 
-                u_batch = torch.stack([u for _, _, u in active], dim=0)  # [N, r, c]
-                if variant == "polar5":
-                    o_batch = polar5_bmm(u_batch, compute_dtype=torch.bfloat16)  # [N, r, c]
+                # Batched Nesterov momentum update via foreach ops (cuts per-tensor launches).
+                torch._foreach_mul_(active_buf, beta)
+                torch._foreach_add_(active_buf, active_g)
+                if nesterov:
+                    u_ins = torch._foreach_add(active_g, active_buf, alpha=beta)
                 else:
-                    o_batch = ns5_bmm(u_batch, compute_dtype=torch.bfloat16)  # [N, r, c]
+                    u_ins = active_buf
 
-                for i, (p, tr, _) in enumerate(active):
-                    # Transpose back to native (m, n) BEFORE scaling and CWD.
-                    o_raw = o_batch[i].transpose(-2, -1) if tr else o_batch[i]  # [m, n]
-                    m, n = p.shape
+                u_oriented = [
+                    u.transpose(-2, -1) if tr else u
+                    for u, tr in zip(u_ins, active_tr, strict=True)
+                ]
+                u_batch = torch.stack(u_oriented, dim=0)  # [N, r, c] with r <= c
+                bmm_fn = _get_quintic_bmm_fn(variant, is_cuda=u_batch.is_cuda)
+                o_batch = bmm_fn(u_batch, compute_dtype=torch.bfloat16)  # [N, r, c]
 
-                    if variant == "polar5":
-                        # Single locked RMS scaling [P18] Eq. 4 + Cautious WD [R40].
-                        o_dir = o_raw.to(dtype=p.dtype)  # [m, n]
-                        scale = 0.2 * math.sqrt(max(m, n))
-                        step_dir = o_dir
-                        mask = (step_dir * p > 0).to(dtype=p.dtype)
-                        p.mul_(1.0 - lr * wd * mask) if wd != 0.0 else None
-                        p.add_(step_dir, alpha=-lr * scale)
-                    else:
-                        # NorMuon [P20]: REPLACES 0.2*sqrt(max(m,n)) (never stack both!).
+                if variant == "polar5":
+                    # All tensors in a canonical (r, c) bucket share max(m, n) == c.
+                    _r, c_dim = entry["canon_shape"]
+                    scale = 0.2 * math.sqrt(c_dim)
+                    o_dirs = [
+                        (o_batch[i].transpose(-2, -1) if tr else o_batch[i]).to(dtype=p.dtype)
+                        for i, (p, tr) in enumerate(zip(active_p, active_tr, strict=True))
+                    ]
+                    if wd != 0.0:
+                        prods = torch._foreach_mul(o_dirs, active_p)
+                        decay_factors = [
+                            1.0 - (lr * wd) * (pr > 0).to(dtype=p.dtype)
+                            for pr, p in zip(prods, active_p, strict=True)
+                        ]
+                        torch._foreach_mul_(active_p, decay_factors)
+                    torch._foreach_add_(active_p, o_dirs, alpha=-lr * scale)
+                else:
+                    # NorMuon [P20]: REPLACES 0.2*sqrt(max(m,n)) (never stack both!).
+                    # Zero .item() syncs: keep scale_nm strictly on-device.
+                    for i, (p, tr) in enumerate(zip(active_p, active_tr, strict=True)):
+                        o_raw = o_batch[i].transpose(-2, -1) if tr else o_batch[i]  # [m, n]
+                        m, n = p.shape
                         o_f32 = o_raw.float()  # [m, n]
                         st = self.state[p]
                         if "v_row" not in st:
@@ -211,12 +246,12 @@ class ShapeBatchedMuon(torch.optim.Optimizer):
                         )
                         o_hat = o_f32 / torch.sqrt(v_row + 1e-10)  # [m, n]
                         o_hat_norm = o_hat.norm() + 1e-10
-                        scale_nm = 0.2 * math.sqrt(m * n) / o_hat_norm
+                        scale_nm = (0.2 * math.sqrt(m * n)) / o_hat_norm  # 0-D tensor on-device
                         o_dir = o_hat.to(dtype=p.dtype)
                         if wd != 0.0:
                             mask = (o_dir * p > 0).to(dtype=p.dtype)
                             p.mul_(1.0 - lr * wd * mask)
-                        p.add_(o_dir, alpha=float(-lr * scale_nm.item()))
+                        p.add_(o_dir * (-lr * scale_nm).to(dtype=p.dtype))
 
         return loss
 
@@ -297,12 +332,16 @@ def build_optimizer(
         if parts["muon_groups"]
         else None
     )
+    use_fused_adamw = bool(parts["adamw_groups"]) and all(
+        p.is_cuda for g in parts["adamw_groups"] for p in g["params"]
+    )
     adamw_opt = (
         torch.optim.AdamW(
             parts["adamw_groups"],
             lr=adamw_lr,
             betas=(0.9, 0.95),
             eps=1e-8,
+            fused=use_fused_adamw,
         )
         if parts["adamw_groups"]
         else None

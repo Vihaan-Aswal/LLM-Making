@@ -152,3 +152,43 @@ def test_triton_w4_gemv_parity_and_model_forward_sm75() -> None:
         diff = (l_fq - l_w4).abs().max().item()
         assert diff < 1e-3, f"Full model W4 mismatch T={t_len}: {diff:.3e}"
     print("\n[M12 Triton W4 sm_75] GEMV & full model parity OK (<1e-4 / <1e-3)")
+
+
+@pytest.mark.cpu
+def test_collect_hessians_sibling_sharing_exact_zero_diff() -> None:
+    torch.manual_seed(5)
+    model = LoopedTransformerLM(toy_hero_config("loop_mup")).eval()
+    raw = torch.randint(3, 128, (2, 33), dtype=torch.int64)
+    inp, _tgt, doc_id, pos_id = compute_doc_pos_targets(raw, eos_token_id=2)
+    calib = [{"input_ids": inp, "doc_ids": doc_id, "pos_ids": pos_id}]
+
+    # Reference: independent per-module hook accumulation (no sibling sharing).
+    ref_h: dict[str, torch.Tensor] = {}
+    ref_c: dict[str, int] = {}
+    handles = []
+    for name, _p, _a, lin in iter_quantizable_linears(model):
+        k = lin.in_features
+        ref_h[name] = torch.zeros((k, k), dtype=torch.float32)
+        ref_c[name] = 0
+
+        def _make(nm: str, k_dim: int):
+            def _hook(_m: nn.Module, inputs: tuple[torch.Tensor, ...], _o: torch.Tensor) -> None:
+                x = inputs[0].detach().float().reshape(-1, k_dim)
+                ref_h[nm] += x.T @ x
+                ref_c[nm] += int(x.shape[0])
+
+            return _hook
+
+        handles.append(lin.register_forward_hook(_make(name, k)))
+    with torch.no_grad():
+        model(inp, pos_id=pos_id, doc_id=doc_id)
+    for h in handles:
+        h.remove()
+    for name in ref_h:
+        ref_h[name] = ref_h[name] * (2.0 / float(max(1, ref_c[name])))
+
+    got_h = collect_hessians(model, calib, mode="trajectory")
+    assert set(got_h.keys()) == set(ref_h.keys())
+    for name in ref_h:
+        diff = float((got_h[name] - ref_h[name]).abs().max().item())
+        assert diff == 0.0, f"Sibling-shared Hessian diff on {name}: {diff:.3e}"

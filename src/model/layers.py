@@ -7,11 +7,94 @@ Refs: ADR-002, ADR-016, ADR-017, [B02], [B06], [P13], [R02], [R06].
 
 from __future__ import annotations
 
+from typing import Any
+
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
 
 from src.model.config import ModelConfig
+
+
+def build_causal_sdpa_mask(
+    *,
+    t_q: int,
+    t_k: int,
+    offset: int,
+    doc_id: torch.Tensor | None,
+    device: torch.device,
+) -> tuple[torch.Tensor | None, bool]:
+    """Build causal (and optional intra-document) boolean SDPA mask once per forward pass."""
+    if doc_id is not None:
+        q_pos = torch.arange(offset, offset + t_q, device=device).unsqueeze(1)  # [T_q, 1]
+        k_pos = torch.arange(t_k, device=device).unsqueeze(0)  # [1, T_k]
+        causal = k_pos <= q_pos  # [T_q, T_k]
+        if doc_id.shape[1] == t_k:
+            q_doc = doc_id[:, offset : offset + t_q]  # [B, T_q]
+            k_doc = doc_id  # [B, T_k]
+        else:
+            q_doc = doc_id  # [B, T_q]
+            k_doc = doc_id  # [B, T_q] (t_q == t_k)
+        same_doc = q_doc.unsqueeze(2) == k_doc.unsqueeze(1)  # [B, T_q, T_k]
+        mask = (same_doc & causal.unsqueeze(0)).unsqueeze(1)  # [B, 1, T_q, T_k]
+        return mask, False
+
+    if offset == 0 and t_q == t_k:
+        return None, True  # fast fused causal SDPA path
+    if t_q == 1:
+        return None, False  # single-token decode attends to all cached <= seq_pos keys
+
+    q_pos = torch.arange(offset, offset + t_q, device=device).unsqueeze(1)  # [T_q, 1]
+    k_pos = torch.arange(t_k, device=device).unsqueeze(0)  # [1, T_k]
+    mask = (k_pos <= q_pos).unsqueeze(0).unsqueeze(0)  # [1, 1, T_q, T_k]
+    return mask, False
+
+
+_COMPILED_CREATE_BLOCK_MASK: Any | None = None
+
+
+def _get_create_block_mask(device: torch.device) -> Any:
+    global _COMPILED_CREATE_BLOCK_MASK
+    from torch.nn.attention.flex_attention import create_block_mask
+
+    if device.type == "cuda":
+        if _COMPILED_CREATE_BLOCK_MASK is None:
+            try:
+                _COMPILED_CREATE_BLOCK_MASK = torch.compile(create_block_mask)
+            except Exception:
+                _COMPILED_CREATE_BLOCK_MASK = create_block_mask
+        return _COMPILED_CREATE_BLOCK_MASK
+    return create_block_mask
+
+
+def build_causal_flex_block_mask(
+    *,
+    bsz: int,
+    t_q: int,
+    t_k: int,
+    doc_id: torch.Tensor | None,
+    device: torch.device,
+) -> Any:
+    """Build causal (and optional intra-document) FlexAttention BlockMask once per forward."""
+    cbm = _get_create_block_mask(device)
+    if doc_id is not None:
+
+        def mask_mod(
+            b: torch.Tensor, h: torch.Tensor, q_idx: torch.Tensor, kv_idx: torch.Tensor
+        ) -> torch.Tensor:
+            return (q_idx >= kv_idx) & (doc_id[b, q_idx] == doc_id[b, kv_idx])
+
+        bm_b: int | None = bsz
+    else:
+
+        def mask_mod(
+            b: torch.Tensor, h: torch.Tensor, q_idx: torch.Tensor, kv_idx: torch.Tensor
+        ) -> torch.Tensor:
+            return q_idx >= kv_idx
+
+        bm_b = None
+
+    return cbm(mask_mod, B=bm_b, H=None, Q_LEN=t_q, KV_LEN=t_k, device=device)
 
 
 class RMSNorm(nn.Module):
@@ -54,16 +137,29 @@ class PartialRoPE(nn.Module):
         self.register_buffer("inv_freq", inv_freq, persistent=False)
         assert inv_freq.shape == (half_rot,)
 
-    def forward(self, x: torch.Tensor, pos_id: torch.Tensor) -> torch.Tensor:
-        """Apply partial RoPE to x [B, H, T, d_head] using pos_id [B, T]."""
+    def compute_cos_sin(self, pos_id: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
+        """Precompute FP32 (cos, sin) [B, 1, T, d_rot // 2] once per forward pass."""
+        angles = pos_id.float().unsqueeze(-1) * self.inv_freq  # [B, T, d_rot // 2]
+        cos = torch.cos(angles).unsqueeze(1)  # [B, 1, T, d_rot // 2]
+        sin = torch.sin(angles).unsqueeze(1)  # [B, 1, T, d_rot // 2]
+        return cos, sin
+
+    def forward(
+        self,
+        x: torch.Tensor,
+        pos_id: torch.Tensor,
+        *,
+        cos_sin: tuple[torch.Tensor, torch.Tensor] | None = None,
+    ) -> torch.Tensor:
+        """Apply partial RoPE to x [B, H, T, d_head] using pos_id [B, T] or cached cos_sin."""
         # x_rot: [B, H, T, d_rot], x_pass: [B, H, T, d_head - d_rot]
         x_rot = x[..., : self.d_rot]
         x_pass = x[..., self.d_rot :]
 
-        # Compute frequencies and trig strictly in FP32 for long-context precision.
-        angles = pos_id.float().unsqueeze(-1) * self.inv_freq  # [B, T, d_rot // 2]
-        cos = torch.cos(angles).unsqueeze(1)  # [B, 1, T, d_rot // 2]
-        sin = torch.sin(angles).unsqueeze(1)  # [B, 1, T, d_rot // 2]
+        if cos_sin is None:
+            cos, sin = self.compute_cos_sin(pos_id)
+        else:
+            cos, sin = cos_sin
 
         half = self.d_rot // 2
         x1 = x_rot[..., :half].float()  # [B, H, T, d_rot // 2]
@@ -198,31 +294,9 @@ class GroupedQueryAttention(nn.Module):
         doc_id: torch.Tensor | None,
         device: torch.device,
     ) -> tuple[torch.Tensor | None, bool]:
-        if doc_id is not None:
-            # Intra-document causal mask: j <= i + offset AND doc_id[i] == doc_id[j].
-            # When using cache with doc_id, caller supplies doc_id for the full t_k span or t_q.
-            q_pos = torch.arange(offset, offset + t_q, device=device).unsqueeze(1)  # [T_q, 1]
-            k_pos = torch.arange(t_k, device=device).unsqueeze(0)  # [1, T_k]
-            causal = k_pos <= q_pos  # [T_q, T_k]
-            if doc_id.shape[1] == t_k:
-                q_doc = doc_id[:, offset : offset + t_q]  # [B, T_q]
-                k_doc = doc_id  # [B, T_k]
-            else:
-                q_doc = doc_id  # [B, T_q]
-                k_doc = doc_id  # [B, T_q] (t_q == t_k)
-            same_doc = q_doc.unsqueeze(2) == k_doc.unsqueeze(1)  # [B, T_q, T_k]
-            mask = (same_doc & causal.unsqueeze(0)).unsqueeze(1)  # [B, 1, T_q, T_k]
-            return mask, False
-
-        if offset == 0 and t_q == t_k:
-            return None, True  # fast fused causal SDPA path
-        if t_q == 1:
-            return None, False  # single-token decode attends to all cached <= seq_pos keys
-
-        q_pos = torch.arange(offset, offset + t_q, device=device).unsqueeze(1)  # [T_q, 1]
-        k_pos = torch.arange(t_k, device=device).unsqueeze(0)  # [1, T_k]
-        mask = (k_pos <= q_pos).unsqueeze(0).unsqueeze(0)  # [1, 1, T_q, T_k]
-        return mask, False
+        return build_causal_sdpa_mask(
+            t_q=t_q, t_k=t_k, offset=offset, doc_id=doc_id, device=device
+        )
 
     def _flex_attention(
         self,
@@ -230,32 +304,18 @@ class GroupedQueryAttention(nn.Module):
         k: torch.Tensor,
         v: torch.Tensor,
         doc_id: torch.Tensor | None,
+        *,
+        block_mask: Any | None = None,
     ) -> torch.Tensor:
-        from torch.nn.attention.flex_attention import create_block_mask, flex_attention
+        from torch.nn.attention.flex_attention import flex_attention
 
         bsz, _hq, t_q, _d = q.shape
         t_k = k.shape[2]
 
-        if doc_id is not None:
-
-            def mask_mod(
-                b: torch.Tensor, h: torch.Tensor, q_idx: torch.Tensor, kv_idx: torch.Tensor
-            ) -> torch.Tensor:
-                return (q_idx >= kv_idx) & (doc_id[b, q_idx] == doc_id[b, kv_idx])
-
-            bm_b = bsz
-        else:
-
-            def mask_mod(
-                b: torch.Tensor, h: torch.Tensor, q_idx: torch.Tensor, kv_idx: torch.Tensor
-            ) -> torch.Tensor:
-                return q_idx >= kv_idx
-
-            bm_b = None
-
-        block_mask = create_block_mask(
-            mask_mod, B=bm_b, H=None, Q_LEN=t_q, KV_LEN=t_k, device=q.device
-        )
+        if block_mask is None:
+            block_mask = build_causal_flex_block_mask(
+                bsz=bsz, t_q=t_q, t_k=t_k, doc_id=doc_id, device=q.device
+            )
         kernel_options = None
         if q.is_cuda and torch.cuda.get_device_capability(q.device)[0] >= 9:
             kernel_options = {"BACKEND": "FLASH"}
@@ -269,7 +329,11 @@ class GroupedQueryAttention(nn.Module):
         )
 
     def project_qkv(
-        self, x: torch.Tensor, pos_id: torch.Tensor
+        self,
+        x: torch.Tensor,
+        pos_id: torch.Tensor,
+        *,
+        cos_sin: tuple[torch.Tensor, torch.Tensor] | None = None,
     ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
         """Compute split Q/K/V projections, per-head RMS QK-Norm, and Partial RoPE."""
         bsz, t_q, _d = x.shape
@@ -281,8 +345,8 @@ class GroupedQueryAttention(nn.Module):
         # Per-head RMS QK-Norm BEFORE Partial RoPE [P13].
         q = self.q_norm(q)
         k = self.k_norm(k)
-        q = self.rope(q, pos_id)
-        k = self.rope(k, pos_id)
+        q = self.rope(q, pos_id, cos_sin=cos_sin)
+        k = self.rope(k, pos_id, cos_sin=cos_sin)
         return q, k, v
 
     def forward(
@@ -292,9 +356,12 @@ class GroupedQueryAttention(nn.Module):
         pos_id: torch.Tensor,
         doc_id: torch.Tensor | None = None,
         kv_cache: KVCache | None = None,
+        cos_sin: tuple[torch.Tensor, torch.Tensor] | None = None,
+        causal_block_mask: Any | None = None,
+        causal_sdpa_mask: tuple[torch.Tensor | None, bool] | None = None,
     ) -> torch.Tensor:
         bsz, t_q, _d = x.shape
-        q, k, v = self.project_qkv(x, pos_id)
+        q, k, v = self.project_qkv(x, pos_id, cos_sin=cos_sin)
 
         offset = 0
         if kv_cache is not None:
@@ -303,11 +370,16 @@ class GroupedQueryAttention(nn.Module):
 
         t_k = k.shape[2]
         if self.attn_backend == "flex" and kv_cache is None:
-            out = self._flex_attention(q, k, v, doc_id)  # [B, 12, T_q, 64]
+            out = self._flex_attention(
+                q, k, v, doc_id, block_mask=causal_block_mask
+            )  # [B, 12, T_q, 64]
         else:
-            attn_mask, is_causal = self._build_sdpa_mask(
-                t_q=t_q, t_k=t_k, offset=offset, doc_id=doc_id, device=q.device
-            )
+            if causal_sdpa_mask is not None and kv_cache is None:
+                attn_mask, is_causal = causal_sdpa_mask
+            else:
+                attn_mask, is_causal = self._build_sdpa_mask(
+                    t_q=t_q, t_k=t_k, offset=offset, doc_id=doc_id, device=q.device
+                )
             out = F.scaled_dot_product_attention(
                 q, k, v, attn_mask=attn_mask, is_causal=is_causal, enable_gqa=True
             )  # [B, 12, T_q, 64]
@@ -336,9 +408,18 @@ class TransformerBlock(nn.Module):
         pos_id: torch.Tensor,
         doc_id: torch.Tensor | None = None,
         kv_cache: KVCache | None = None,
+        cos_sin: tuple[torch.Tensor, torch.Tensor] | None = None,
+        causal_block_mask: Any | None = None,
+        causal_sdpa_mask: tuple[torch.Tensor | None, bool] | None = None,
     ) -> torch.Tensor:
         x = x + self.c_branch * self.attn(
-            self.attn_norm(x), pos_id=pos_id, doc_id=doc_id, kv_cache=kv_cache
+            self.attn_norm(x),
+            pos_id=pos_id,
+            doc_id=doc_id,
+            kv_cache=kv_cache,
+            cos_sin=cos_sin,
+            causal_block_mask=causal_block_mask,
+            causal_sdpa_mask=causal_sdpa_mask,
         )  # [B, T, d_model]
         x = x + self.c_branch * self.mlp(self.mlp_norm(x))  # [B, T, d_model]
         return x

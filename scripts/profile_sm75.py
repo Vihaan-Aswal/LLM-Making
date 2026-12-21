@@ -316,10 +316,85 @@ def run_all_arms(
     return report
 
 
+def update_engram_rows(
+    *,
+    out_path: str | Path,
+    cooldown_s: float,
+    max_start_temp_c: float | None,
+) -> dict[str, Any]:
+    """Re-run ONLY Arm 3 & Arm 4 FP32 Engram offload rows and patch report in-place."""
+    if not torch.cuda.is_available():
+        raise SystemExit("CUDA unavailable — run on GTX 1650 Ti.")
+
+    p = Path(out_path)
+    if not p.exists():
+        raise FileNotFoundError(f"Existing profile JSON not found: {p}")
+    report = json.loads(p.read_text(encoding="utf-8"))
+    entries: list[dict[str, Any]] = report["entries"]
+    idx_map: dict[tuple[str, str], int] = {
+        (e["arm"], e["mode"]): i for i, e in enumerate(entries)
+    }
+
+    arms = [
+        ("arm3_eng", lambda: DenseTransformerLM(arm3_dense_engram_config())),
+        ("arm4_hero", lambda: LoopedTransformerLM(arm4_hero_config("loop_mup"))),
+    ]
+    modes = (
+        ("fp32", "mapped_uva_fp16", False),
+        ("fp32_mapped_uva_fp16_ovl", "mapped_uva_fp16", True),
+        ("fp32_pinned_h2d_fp16", "pinned_h2d_fp16", False),
+        ("fp32_pinned_h2d_int8", "pinned_h2d_int8", False),
+        ("fp32_gaterq", "gaterq", False),
+    )
+
+    for arm_name, builder in arms:
+        for mode_label, eb_name, ovl in modes:
+            new_entry = _profile_arm_mode(
+                arm_name,
+                builder,
+                dtype_label=mode_label,
+                dtype=torch.float32,
+                quant_w4=False,
+                engram_backend=eb_name,
+                overlap_stream=ovl,
+                kv_lengths=None,
+                prompt_len=512,
+                decode_len=256,
+                chunk_size=256,
+                cooldown_s=cooldown_s,
+                max_start_temp_c=max_start_temp_c,
+            )
+            key = (arm_name, mode_label)
+            if key in idx_map:
+                old_entry = entries[idx_map[key]]
+                if "kv_scaling" in old_entry and "kv_scaling" not in new_entry:
+                    new_entry["kv_scaling"] = old_entry["kv_scaling"]
+                entries[idx_map[key]] = new_entry
+            else:
+                entries.append(new_entry)
+
+    peak_smi = max((e["throughput"]["nvidia_smi_used_mib"] or 0.0) for e in entries)
+    any_throttle = any(e["throughput"]["throttling_suspected"] for e in entries)
+    report["peak_nvidia_smi_used_mib"] = peak_smi
+    report["within_3_5_gib_ceiling"] = peak_smi <= 3.5 * 1024
+    report["any_throttling_suspected"] = any_throttle
+    p.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+    print(
+        f"\nUpdated Engram rows in {p} | peak_smi={peak_smi:.1f} MiB | "
+        f"<=3.5GiB={report['within_3_5_gib_ceiling']} | throttled={any_throttle}"
+    )
+    return report
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Live GTX 1650 Ti 4-Axis Profiler (M14)")
     parser.add_argument("--all-arms", action="store_true", help="Profile all Stage 1 arms 0..4")
     parser.add_argument("--toy-smoke", action="store_true", help="Fast toy_12m/toy_hero smoke")
+    parser.add_argument(
+        "--update-engram-rows",
+        action="store_true",
+        help="Re-run ONLY Arm 3 & Arm 4 FP32 Engram offload rows and patch output JSON",
+    )
     parser.add_argument("--cooldown-s", type=float, default=10.0)
     parser.add_argument("--max-start-temp-c", type=float, default=72.0)
     parser.add_argument(
@@ -330,6 +405,13 @@ def main() -> None:
     if args.toy_smoke:
         run_toy_smoke(args.output)
         return
+    if args.update_engram_rows:
+        update_engram_rows(
+            out_path=args.output,
+            cooldown_s=args.cooldown_s,
+            max_start_temp_c=args.max_start_temp_c,
+        )
+        return
     if args.all_arms:
         run_all_arms(
             out_path=args.output,
@@ -337,7 +419,7 @@ def main() -> None:
             max_start_temp_c=args.max_start_temp_c,
         )
         return
-    raise SystemExit("Pass --all-arms or --toy-smoke.")
+    raise SystemExit("Pass --all-arms, --toy-smoke, or --update-engram-rows.")
 
 
 if __name__ == "__main__":

@@ -14,7 +14,13 @@ import torch.nn.functional as F
 
 from src.model.config import ModelConfig
 from src.model.engram import EngramDecodeHistory, EngramLayer
-from src.model.layers import KVCache, RMSNorm, TransformerBlock
+from src.model.layers import (
+    KVCache,
+    RMSNorm,
+    TransformerBlock,
+    build_causal_flex_block_mask,
+    build_causal_sdpa_mask,
+)
 
 
 class DenseTransformerLM(nn.Module):
@@ -97,8 +103,15 @@ class DenseTransformerLM(nn.Module):
         engram_history: EngramDecodeHistory | None = None,
         unplug_engram: bool = False,
         engram_offload: object | None = None,
+        precomputed_e_raw: torch.Tensor | None = None,
+        engram_ready_event: torch.cuda.Event | None = None,
         return_engram_telemetry: bool = False,
+        causal_block_mask: object | None = None,
+        causal_sdpa_mask: tuple[torch.Tensor | None, bool] | None = None,
+        logits_to_keep: int | torch.Tensor | None = None,
     ) -> tuple[torch.Tensor, torch.Tensor | None]:
+        if logits_to_keep is not None and targets is not None:
+            raise ValueError("logits_to_keep cannot be combined with targets")
         bsz, seq_len = input_ids.shape  # [B, T]
         if pos_id is None:
             offset = kv_cache.seq_pos if kv_cache is not None else 0
@@ -107,6 +120,28 @@ class DenseTransformerLM(nn.Module):
                 .unsqueeze(0)
                 .expand(bsz, seq_len)
             )  # [B, T]
+
+        # Hoist PartialRoPE (cos, sin) and attention masks once per forward pass.
+        cos_sin = self.blocks[0].attn.rope.compute_cos_sin(pos_id) if self.blocks else None
+        if kv_cache is None:
+            if self.config.attn_backend == "flex":
+                if causal_block_mask is None:
+                    causal_block_mask = build_causal_flex_block_mask(
+                        bsz=bsz,
+                        t_q=seq_len,
+                        t_k=seq_len,
+                        doc_id=doc_id,
+                        device=input_ids.device,
+                    )
+            else:
+                if causal_sdpa_mask is None:
+                    causal_sdpa_mask = build_causal_sdpa_mask(
+                        t_q=seq_len,
+                        t_k=seq_len,
+                        offset=0,
+                        doc_id=doc_id,
+                        device=input_ids.device,
+                    )
 
         x = self.wte(input_ids)  # [B, T, d_model]
         for layer_idx, block in enumerate(self.blocks):
@@ -118,16 +153,34 @@ class DenseTransformerLM(nn.Module):
                     history=engram_history,
                     unplug=unplug_engram,
                     offload_table=engram_offload,
+                    precomputed_e_raw=precomputed_e_raw,
+                    engram_ready_event=engram_ready_event,
                     return_telemetry=return_engram_telemetry,
                 )
-            x = block(x, pos_id=pos_id, doc_id=doc_id, kv_cache=kv_cache)
+            x = block(
+                x,
+                pos_id=pos_id,
+                doc_id=doc_id,
+                kv_cache=kv_cache,
+                cos_sin=cos_sin,
+                causal_block_mask=causal_block_mask,
+                causal_sdpa_mask=causal_sdpa_mask,
+            )
 
         if kv_cache is not None:
             kv_cache.advance(seq_len)
 
-        h = self.final_norm(x)  # [B, T, d_model]
+        if logits_to_keep is not None:
+            if isinstance(logits_to_keep, int):
+                x = x[:, -logits_to_keep:, :]
+            elif logits_to_keep.dtype == torch.bool:
+                x = x[logits_to_keep]
+            else:
+                x = x[:, logits_to_keep, :]
+
+        h = self.final_norm(x)  # [B, T_kept, d_model] or [N_sel, d_model]
         # Weight-tied output head, explicitly cast to FP32 for loss stability ([U05]).
-        logits = F.linear(h, self.wte.weight).float()  # [B, T, V]
+        logits = F.linear(h, self.wte.weight).float()  # [B, T_kept, V] or [N_sel, V]
 
         loss: torch.Tensor | None = None
         if targets is not None:

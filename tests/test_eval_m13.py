@@ -220,3 +220,41 @@ def test_eval_stage1_smoke_sm75(tmp_path: Path) -> None:
     assert report["peak_vram_mib"] <= 3.2 * 1024
     assert report["needle"]["n_dist_gt_128"] == 8
     assert "delta" in report["engram_unplug_ablation"]
+
+
+@pytest.mark.cpu
+def test_logits_to_keep_and_score_batch_parity() -> None:
+    tok = load_tokenizer(TOKENIZER_PATH)
+    for label, builder in (
+        ("dense", lambda: DenseTransformerLM(toy_12m_config())),
+        ("looped", lambda: LoopedTransformerLM(toy_hero_config("loop_mup", lpt_window=16))),
+    ):
+        torch.manual_seed(11)
+        model = builder().eval()
+        inp = torch.randint(3, 128, (2, 24), dtype=torch.int64)
+        with torch.no_grad():
+            full_logits, _ = model(inp)
+            kept_1, _ = model(inp, logits_to_keep=1)
+        assert kept_1.shape == (2, 1, full_logits.shape[-1])
+        diff = float((kept_1 - full_logits[:, -1:, :]).abs().max().item())
+        assert diff < 1e-6, f"{label} logits_to_keep=1 diff={diff:.3e}"
+
+        # Boolean mask parity against manual full F.log_softmax.
+        adapter = TinyLLMLM(model, tok, device="cpu", batch_size=2, max_length=64)
+        reqs = [
+            _inst(("Alpha beta gamma", " delta")),
+            _inst(("One two", " three four five")),
+        ]
+        scores = adapter.loglikelihood(reqs)
+        for req, (lp_got, g_got) in zip(reqs, scores, strict=True):
+            ctx_ids, cont_ids = adapter._prepare_pair(*req.args)
+            full_seq = torch.tensor([ctx_ids + cont_ids], dtype=torch.int64)
+            with torch.no_grad():
+                lg_full, _ = model(full_seq)
+            lps = F.log_softmax(lg_full[0].float(), dim=-1)
+            c_len = len(ctx_ids)
+            pred = lps[c_len - 1 : c_len + len(cont_ids) - 1]
+            tgt = torch.tensor(cont_ids, dtype=torch.int64)
+            lp_ref = float(pred.gather(-1, tgt.unsqueeze(-1)).squeeze(-1).sum().item())
+            assert abs(lp_got - lp_ref) < 1e-5, f"{label} _score_batch diff={abs(lp_got - lp_ref)}"
+            assert g_got == bool(torch.equal(pred.argmax(-1), tgt))

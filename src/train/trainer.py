@@ -11,6 +11,7 @@ Refs: ADR-002, ADR-003, ADR-004, ADR-016, ADR-017, docs/04_STAGE1_ARCHITECTURE_S
 
 from __future__ import annotations
 
+import math
 import random
 import time
 from collections.abc import Callable
@@ -35,6 +36,8 @@ from src.model import (
     toy_hero_config,
     toy_loop_config,
 )
+from src.model.layers import build_causal_flex_block_mask
+from src.model.looped import _build_lpt_flex_block_mask
 from src.optim import CPUTailEMA, WSDSchedule, build_optimizer
 from src.train.checkpoint import eval_val_bpb, load_checkpoint, save_checkpoint, save_ema_export
 from src.train.config import TrainConfig
@@ -51,21 +54,51 @@ def seed_everything(seed: int) -> None:
         torch.cuda.manual_seed_all(seed)
 
 
-def _compute_grad_norm(model: nn.Module) -> tuple[float, float, float]:
-    """Compute (total_norm, backbone_norm, engram_norm) in a single pass."""
-    total_sq = 0.0
-    bb_sq = 0.0
-    eng_sq = 0.0
+def _foreach_l2_norm(grads: list[torch.Tensor], device: torch.device) -> torch.Tensor:
+    """Fused L2 norm of a list of gradient tensors without full FP32 copies."""
+    if not grads:
+        return torch.zeros((), dtype=torch.float32, device=device)
+    per_tensor = torch._foreach_norm(grads, 2.0)
+    return torch.linalg.vector_norm(torch.stack([n.float() for n in per_tensor]))
+
+
+def _compute_grad_norm_and_clip(
+    model: nn.Module, max_norm: float
+) -> tuple[float, float, float, bool]:
+    """Single-pass fused grad norm + in-place clipping with one GPU->CPU sync."""
+    bb_grads: list[torch.Tensor] = []
+    eng_grads: list[torch.Tensor] = []
+    device: torch.device | None = None
     for name, p in model.named_parameters():
         if p.grad is None:
             continue
-        sq = float(p.grad.detach().float().pow(2).sum().item())
-        total_sq += sq
+        if device is None:
+            device = p.grad.device
         if "e_flat" in name.lower() or "engram" in name.lower():
-            eng_sq += sq
+            eng_grads.append(p.grad)
         else:
-            bb_sq += sq
-    return total_sq**0.5, bb_sq**0.5, eng_sq**0.5
+            bb_grads.append(p.grad)
+
+    if device is None:
+        return 0.0, 0.0, 0.0, False
+
+    bb_norm_t = _foreach_l2_norm(bb_grads, device)
+    eng_norm_t = _foreach_l2_norm(eng_grads, device)
+    total_norm_t = torch.hypot(bb_norm_t, eng_norm_t)
+
+    # Single GPU->CPU sync for all three norms.
+    total_norm, gn_bb, gn_eng = torch.stack([total_norm_t, bb_norm_t, eng_norm_t]).tolist()
+    clipped = bool(max_norm > 0.0 and math.isfinite(total_norm) and total_norm > max_norm)
+    if clipped:
+        clip_coef = max_norm / (total_norm + 1e-6)
+        torch._foreach_mul_(bb_grads + eng_grads, clip_coef)
+    return float(total_norm), float(gn_bb), float(gn_eng), clipped
+
+
+def _compute_grad_norm(model: nn.Module) -> tuple[float, float, float]:
+    """Compute (total_norm, backbone_norm, engram_norm) in a single fused pass."""
+    total_norm, gn_bb, gn_eng, _clipped = _compute_grad_norm_and_clip(model, max_norm=0.0)
+    return total_norm, gn_bb, gn_eng
 
 
 def build_model_from_config(cfg: TrainConfig) -> DenseTransformerLM | LoopedTransformerLM:
@@ -177,7 +210,11 @@ class Stage1Trainer:
                 phase3_steps=p3,
                 seed=config.seed,
             )
-        self.loader = CurriculumDataLoader(self.shards_root, self.curriculum_cfg)
+        self.loader = CurriculumDataLoader(
+            self.shards_root,
+            self.curriculum_cfg,
+            pin_memory=(self.device.type == "cuda"),
+        )
 
         self.val_pool: ShardPool | None = None
         val_dir = self.shards_root / "fineweb_val"
@@ -279,25 +316,48 @@ class Stage1Trainer:
                 doc_id = self._transfer(mb_batch["doc_ids"])
                 pos_id = self._transfer(mb_batch["pos_ids"])
 
+                fwd_kwargs: dict[str, Any] = {
+                    "pos_id": pos_id,
+                    "doc_id": doc_id,
+                    "targets": tgt,
+                }
+                if self.config.use_compile and self.config.attn_backend == "flex":
+                    mb_bsz, mb_len = inp.shape
+                    fwd_kwargs["causal_block_mask"] = build_causal_flex_block_mask(
+                        bsz=mb_bsz,
+                        t_q=mb_len,
+                        t_k=mb_len,
+                        doc_id=doc_id,
+                        device=self.device,
+                    )
+                    if (
+                        isinstance(self.model, LoopedTransformerLM)
+                        and self.model.config.n_loops >= 2
+                    ):
+                        fwd_kwargs["lpt_block_mask"] = _build_lpt_flex_block_mask(
+                            bsz=mb_bsz,
+                            t_q=mb_len,
+                            lpt_window=self.model.config.lpt_window,
+                            doc_id=doc_id,
+                            device=self.device,
+                        )
+
                 if use_bf16:
                     with torch.amp.autocast("cuda", dtype=torch.bfloat16):
-                        _logits, mb_loss = runner(
-                            inp, pos_id=pos_id, doc_id=doc_id, targets=tgt
-                        )
+                        _logits, mb_loss = runner(inp, **fwd_kwargs)
                 else:
-                    _logits, mb_loss = runner(inp, pos_id=pos_id, doc_id=doc_id, targets=tgt)
+                    _logits, mb_loss = runner(inp, **fwd_kwargs)
 
                 assert mb_loss is not None
                 scaled_loss = mb_loss / float(grad_accum)
                 scaled_loss.backward()
                 loss_accum_t = loss_accum_t + scaled_loss.detach().float()
 
-            # Single sync per optimizer step for loss & grad norms.
+            # Single sync per optimizer step for loss & fused single-pass grad norm/clip.
             loss_val = float(loss_accum_t.item())
-            grad_norm, gn_bb, gn_eng = _compute_grad_norm(self.model)
-            clipped = grad_norm > self.config.grad_clip
-            if clipped:
-                torch.nn.utils.clip_grad_norm_(self.model.parameters(), self.config.grad_clip)
+            grad_norm, gn_bb, gn_eng, clipped = _compute_grad_norm_and_clip(
+                self.model, self.config.grad_clip
+            )
 
             try:
                 est_usd = self.watchdog.check_step(
