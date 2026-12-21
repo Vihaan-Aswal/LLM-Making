@@ -1,0 +1,63 @@
+{
+  "gpu_label": "H100",
+  "gpu_name": "NVIDIA H100 80GB HBM3",
+  "compute_cap": "sm_90",
+  "total_vram_gb": 85.03,
+  "torch_version": "2.14.1+cu130",
+  "all_in_usd_per_hr": 4.7356,
+  "peak_bf16_tflops_ref": 989.5,
+  "attn_backend": "flex (native Triton, BLOCK_SIZE=128)",
+  "micro_batch_sweep": [
+    {
+      "seq_len": 2048,
+      "micro_batch": 32,
+      "tok_per_s": 496231.1,
+      "achieved_tflops": 482.43,
+      "mfu_pct": 48.76,
+      "peak_vram_gb": 38.82,
+      "projected_hrs_per_arm": 1.399,
+      "projected_usd_per_arm": 6.627,
+      "status": "OK"
+    },
+    {
+      "seq_len": 2048,
+      "micro_batch": 64,
+      "tok_per_s": 505208.6,
+      "achieved_tflops": 491.16,
+      "mfu_pct": 49.64,
+      "peak_vram_gb": 76.84,
+      "projected_hrs_per_arm": 1.375,
+      "projected_usd_per_arm": 6.51,
+      "status": "OK"
+    },
+    {
+      "seq_len": 8192,
+      "micro_batch": 8,
+      "tok_per_s": 457292.4,
+      "achieved_tflops": 858.87,
+      "mfu_pct": 86.8,
+      "peak_vram_gb": 38.8,
+      "projected_hrs_per_arm": 1.519,
+      "projected_usd_per_arm": 7.192,
+      "status": "OK"
+    },
+    {
+      "seq_len": 8192,
+      "micro_batch": 16,
+      "tok_per_s": 467991.1,
+      "achieved_tflops": 878.96,
+      "mfu_pct": 88.83,
+      "peak_vram_gb": 76.84,
+      "projected_hrs_per_arm": 1.484,
+      "projected_usd_per_arm": 7.027,
+      "status": "OK"
+    }
+  ],
+  "winners": {
+    "micro_batch_2k": 64,
+    "micro_batch_8k": 16
+  },
+  "watchdog_tripped": "CostWatchdog tripped: est=$0.4677 >= trip=$0.4500 (cap=$0.5000, elapsed=355.6s)",
+  "est_usd_this_job": 0.46775,
+  "inductor_cache_entries": 1716
+}

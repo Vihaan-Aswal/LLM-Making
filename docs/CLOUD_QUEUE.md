@@ -14,11 +14,11 @@ Single source of truth for the complete **Stage 1 push-button launch sequence** 
 
 ## Ordered Stage 1 Launch Checklist (`M06` → `M03` → `M07` → `M09` → `M11` → Local `M12–M15`)
 
-- [x] **1. `M06` Calibration (`RTX-PRO-6000` — warms `/vol/inductor_cache` & verifies `FlexAttention` FA4 `n_kv=3`):**
-  - `uv run modal run scripts/modal_calibrate_m06.py --gpu rtx_pro_6000` *(completed `ap-Gda1frX5w73b0S4aVzsmGC`, `6m33s`, est. `$0.39912`, `688` cache entries)*
-  - Winners: `micro_batch_2k=64` (`248,273.4 tok/s`, `241.37 TFLOP/s`, `83.27 GB`), `micro_batch_8k=16` (`182,318.3 tok/s`, `342.42 TFLOP/s`, `83.28 GB`)
-  - **Finding:** `FlexAttention` `BACKEND="FLASH"` failed on both `n_kv=3` & `n_kv=4` (`CUTE flash attention library is not available` in `torch==2.14.1+cu130`); `sustained_100_steps` with dense SDPA `doc_id` mask ran `103,685.5 tok/s` (`2.4×` below synthetic `is_causal=True` peak).
-  - Output: `logs/m06_calibration_rtx_pro_6000.json` *(run `--gpu h100` ONLY if `RTX-PRO-6000` misses targets)*
+- [x] **1. `M06` Head-to-Head Calibration (`RTX-PRO-6000` vs `H100`, native Triton `FlexAttention` + BF16 fixes):**
+  - **Winner: `H100 80GB HBM3` (`$4.7356/hr`)** — **`1.67×` faster & `26%` cheaper per arm** than `RTX-PRO-6000` (`$3.8356/hr`):
+    - `H100` (`ap-zteCSYV1hWCbopNqn0qa10`, `6m16s`, `$0.468` est., watchdog saved full sweep): `T=2048 mb=64` = **`505.2K tok/s` (`$6.51/arm`, `76.84 GB`, `49.64%` MFU)**; `T=8192 mb=16` = **`468.0K tok/s` (`$7.03/arm`, `76.84 GB`, `88.83%` MFU)**; `1,716` cache entries.
+    - `RTX-PRO-6000` (`ap-hZ4HzGUSHSOhopLy5f0xGs`, `3m0s`, `$0.173` est.): `T=2048 mb=64` = `301.7K tok/s` (`$8.83/arm`, `76.84 GB`, `58.67%` MFU); `T=8192 mb=16` = `298.2K tok/s` (`$8.93/arm`); `sustained_50_steps` = **`259.4K tok/s` (`$10.27/arm`, `2.50×` faster than old SDPA `103.7K`)**; `Polar5 bmm 2.56×`; **native Triton `LPT (ω=128)` passed on both `n_kv=3` (`0.875 ms`) and `n_kv=4` (`0.818 ms`)**!
+  - Outputs: `logs/m06_calibration_rtx_pro_6000.json`, `logs/m06_calibration_h100.json` *(switch GPU in `src/train/modal_common.py` or ADR update before launching `M03`/`M07` on `H100`)*
 
 - [ ] **2. `M03` Cloud Dry-Run (`25 → ckpt → 25`, reuses warm `/vol/inductor_cache`):**
   - `uv run modal run scripts/modal_train_s1.py --m03-dry-run`
@@ -62,4 +62,7 @@ Single source of truth for the complete **Stage 1 push-button launch sequence** 
 | `M02` Run 1 (1-core) | `ap-mXH4NZVfz7t9EZnVfai6qc` | `600,025,933` tok (`shard_0000`–`0005.bin`) committed, `1200s` timeout | `~$0.1684` |
 | `M02` Run 2 (8-core `encode_batch`, `R_D=0` resume) | `ap-kSoGsTehLtNKAeCyyVXM4V` | Completed all 5 pools (`2,620,010,749` tok, `28` shards, `disjoint: true`) | `$0.1200` |
 | **`M02` Total** | — | **`2,620,010,749` tokens on `tiny-llm-lab-data:/shards`** | **`~$0.289`** |
-| `M06` Calibration (`RTX-PRO-6000`) | `ap-Gda1frX5w73b0S4aVzsmGC` | `6m33s`; `mb2k=64` (`248.3K tok/s`), `mb8k=16` (`182.3K tok/s`), `Polar5 bmm 2.46×`, `688` cache entries; FA4 `BACKEND="FLASH"` missing CuTe FA lib (`n_kv=3/4`); `sustained_100=103.7K tok/s` | `$0.399` (`$0.00` billed) |
+| `M06` Calibration (`RTX-PRO-6000`) | `ap-Gda1frX5w73b0S4aVzsmGC` | `6m33s`; old SDPA/FP32-leak baseline (`mb2k=64`, `sustained_100=103.7K tok/s`, `$25.69/arm`) | `$0.399` (`$0.00` billed) |
+| `M06` Re-cal (`RTX-PRO-6000`, cold Flex) | `ap-tndefZWdmbu6tU3ilWG1um` | `5m18s`; watchdog tripped at `297s` after compiling Flex shapes into `/vol/inductor_cache` | `$0.316` (`$0.00` billed) |
+| `M06` Re-cal (`RTX-PRO-6000`, warm Flex) | `ap-hZ4HzGUSHSOhopLy5f0xGs` | `3m0s`; `sustained_50=259.4K tok/s` (`$10.27/arm`, **`2.50×`**!), `LPT n_kv=3 OK (0.875ms)`, `Polar5 2.56×` | `$0.173` (`$0.00` billed) |
+| `M06` Re-cal (`H100 80GB HBM3`, Flex) | `ap-zteCSYV1hWCbopNqn0qa10` | `6m16s`; **WINNER: `mb2k=64` `505.2K tok/s` (`$6.51/arm`, `26%` cheaper!), `mb8k=16` `468.0K tok/s` (`$7.03/arm`)** | `$0.468` (`$0.00` billed) |

@@ -5,87 +5,91 @@
   "total_vram_gb": 102.04,
   "torch_version": "2.14.1+cu130",
   "all_in_usd_per_hr": 3.8356,
+  "peak_bf16_tflops_ref": 500.0,
+  "attn_backend": "flex (native Triton, BLOCK_SIZE=128)",
   "micro_batch_sweep": [
     {
       "seq_len": 2048,
-      "micro_batch": 16,
-      "tok_per_s": 237244.7,
-      "achieved_tflops": 230.65,
-      "peak_vram_gb": 21.39,
-      "projected_hrs_per_arm": 2.927,
-      "projected_usd_per_arm": 11.228,
-      "status": "OK"
-    },
-    {
-      "seq_len": 2048,
       "micro_batch": 32,
-      "tok_per_s": 241440.0,
-      "achieved_tflops": 234.73,
-      "peak_vram_gb": 42.02,
-      "projected_hrs_per_arm": 2.876,
-      "projected_usd_per_arm": 11.032,
+      "tok_per_s": 288118.9,
+      "achieved_tflops": 280.11,
+      "mfu_pct": 56.02,
+      "peak_vram_gb": 38.8,
+      "projected_hrs_per_arm": 2.41,
+      "projected_usd_per_arm": 9.245,
       "status": "OK"
     },
     {
       "seq_len": 2048,
       "micro_batch": 64,
-      "tok_per_s": 248273.4,
-      "achieved_tflops": 241.37,
-      "peak_vram_gb": 83.27,
-      "projected_hrs_per_arm": 2.797,
-      "projected_usd_per_arm": 10.729,
-      "status": "OK"
-    },
-    {
-      "seq_len": 8192,
-      "micro_batch": 4,
-      "tok_per_s": 172368.0,
-      "achieved_tflops": 323.74,
-      "peak_vram_gb": 21.39,
-      "projected_hrs_per_arm": 4.029,
-      "projected_usd_per_arm": 15.453,
+      "tok_per_s": 301727.8,
+      "achieved_tflops": 293.34,
+      "mfu_pct": 58.67,
+      "peak_vram_gb": 76.84,
+      "projected_hrs_per_arm": 2.302,
+      "projected_usd_per_arm": 8.828,
       "status": "OK"
     },
     {
       "seq_len": 8192,
       "micro_batch": 8,
-      "tok_per_s": 177557.5,
-      "achieved_tflops": 333.48,
-      "peak_vram_gb": 42.02,
-      "projected_hrs_per_arm": 3.911,
-      "projected_usd_per_arm": 15.002,
+      "tok_per_s": 290012.0,
+      "achieved_tflops": 544.69,
+      "mfu_pct": 108.94,
+      "peak_vram_gb": 38.8,
+      "projected_hrs_per_arm": 2.395,
+      "projected_usd_per_arm": 9.185,
       "status": "OK"
     },
     {
       "seq_len": 8192,
       "micro_batch": 16,
-      "tok_per_s": 182318.3,
-      "achieved_tflops": 342.42,
-      "peak_vram_gb": 83.28,
-      "projected_hrs_per_arm": 3.809,
-      "projected_usd_per_arm": 14.61,
+      "tok_per_s": 298188.3,
+      "achieved_tflops": 560.05,
+      "mfu_pct": 112.01,
+      "peak_vram_gb": 76.84,
+      "projected_hrs_per_arm": 2.329,
+      "projected_usd_per_arm": 8.933,
       "status": "OK"
     }
   ],
+  "winners": {
+    "micro_batch_2k": 64,
+    "micro_batch_8k": 16
+  },
   "muon_polar5_timing": {
-    "bmm_ms": 10.75,
-    "unbatched_ms": 26.49,
-    "speedup": 2.46
+    "bmm_ms": 10.833,
+    "unbatched_ms": 27.732,
+    "speedup": 2.56
   },
   "flex_lpt_probe": {
     "n_kv_3": {
-      "status": "FAIL: LoweringException: RuntimeError: BACKEND='FLASH' but flash attention cannot be used: CUTE flash attention library is not available. Install a compatible Flash Attention package, fo"
+      "status": "OK",
+      "backend": "TRITON",
+      "grads_finite_nonzero": true,
+      "fwd_bwd_ms": 0.875
     },
     "n_kv_4": {
-      "status": "FAIL: LoweringException: RuntimeError: BACKEND='FLASH' but flash attention cannot be used: CUTE flash attention library is not available. Install a compatible Flash Attention package, fo"
+      "status": "OK",
+      "backend": "TRITON",
+      "grads_finite_nonzero": true,
+      "fwd_bwd_ms": 0.818
     }
   },
-  "sustained_100_steps": {
+  "sustained_50_steps": {
+    "warmup_steps": 5,
+    "steps": 50,
     "micro_batch": 64,
     "seq_len": 2048,
-    "elapsed_s": 126.41,
-    "tok_per_s": 103685.5,
-    "est_usd_this_job": 0.39912
+    "elapsed_s": 25.27,
+    "tok_per_s": 259382.8,
+    "achieved_tflops": 252.17,
+    "mfu_pct": 50.43,
+    "peak_vram_gb": 77.78,
+    "sustained_hrs_per_arm": 2.677,
+    "sustained_usd_per_arm": 10.269,
+    "projected_month1_usd": 37.585,
+    "est_usd_this_job": 0.173
   },
-  "inductor_cache_entries": 688
+  "inductor_cache_entries": 1309
 }
