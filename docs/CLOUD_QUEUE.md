@@ -14,9 +14,10 @@ Single source of truth for the complete **Stage 1 push-button launch sequence** 
 
 ## Ordered Stage 1 Launch Checklist (`M06` → `M03` → `M07` → `M09` → `M11` → Local `M12–M15`)
 
-- [ ] **1. `M06` Calibration (`RTX-PRO-6000` — warms `/vol/inductor_cache` & verifies `FlexAttention` FA4 `n_kv=3`):**
-  - `uv run modal run scripts/modal_calibrate_m06.py --gpu rtx_pro_6000`
-  - Caps: `timeout=600s`, `max_job_usd=$0.45`, worst-case `$0.6393` (`$3.8356/hr` all-in)
+- [x] **1. `M06` Calibration (`RTX-PRO-6000` — warms `/vol/inductor_cache` & verifies `FlexAttention` FA4 `n_kv=3`):**
+  - `uv run modal run scripts/modal_calibrate_m06.py --gpu rtx_pro_6000` *(completed `ap-Gda1frX5w73b0S4aVzsmGC`, `6m33s`, est. `$0.39912`, `688` cache entries)*
+  - Winners: `micro_batch_2k=64` (`248,273.4 tok/s`, `241.37 TFLOP/s`, `83.27 GB`), `micro_batch_8k=16` (`182,318.3 tok/s`, `342.42 TFLOP/s`, `83.28 GB`)
+  - **Finding:** `FlexAttention` `BACKEND="FLASH"` failed on both `n_kv=3` & `n_kv=4` (`CUTE flash attention library is not available` in `torch==2.14.1+cu130`); `sustained_100_steps` with dense SDPA `doc_id` mask ran `103,685.5 tok/s` (`2.4×` below synthetic `is_causal=True` peak).
   - Output: `logs/m06_calibration_rtx_pro_6000.json` *(run `--gpu h100` ONLY if `RTX-PRO-6000` misses targets)*
 
 - [ ] **2. `M03` Cloud Dry-Run (`25 → ckpt → 25`, reuses warm `/vol/inductor_cache`):**
@@ -61,3 +62,4 @@ Single source of truth for the complete **Stage 1 push-button launch sequence** 
 | `M02` Run 1 (1-core) | `ap-mXH4NZVfz7t9EZnVfai6qc` | `600,025,933` tok (`shard_0000`–`0005.bin`) committed, `1200s` timeout | `~$0.1684` |
 | `M02` Run 2 (8-core `encode_batch`, `R_D=0` resume) | `ap-kSoGsTehLtNKAeCyyVXM4V` | Completed all 5 pools (`2,620,010,749` tok, `28` shards, `disjoint: true`) | `$0.1200` |
 | **`M02` Total** | — | **`2,620,010,749` tokens on `tiny-llm-lab-data:/shards`** | **`~$0.289`** |
+| `M06` Calibration (`RTX-PRO-6000`) | `ap-Gda1frX5w73b0S4aVzsmGC` | `6m33s`; `mb2k=64` (`248.3K tok/s`), `mb8k=16` (`182.3K tok/s`), `Polar5 bmm 2.46×`, `688` cache entries; FA4 `BACKEND="FLASH"` missing CuTe FA lib (`n_kv=3/4`); `sustained_100=103.7K tok/s` | `$0.399` (`$0.00` billed) |

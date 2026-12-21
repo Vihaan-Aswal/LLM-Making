@@ -1,0 +1,91 @@
+{
+  "gpu_label": "RTX-PRO-6000",
+  "gpu_name": "NVIDIA RTX PRO 6000 Blackwell Server Edition",
+  "compute_cap": "sm_120",
+  "total_vram_gb": 102.04,
+  "torch_version": "2.14.1+cu130",
+  "all_in_usd_per_hr": 3.8356,
+  "micro_batch_sweep": [
+    {
+      "seq_len": 2048,
+      "micro_batch": 16,
+      "tok_per_s": 237244.7,
+      "achieved_tflops": 230.65,
+      "peak_vram_gb": 21.39,
+      "projected_hrs_per_arm": 2.927,
+      "projected_usd_per_arm": 11.228,
+      "status": "OK"
+    },
+    {
+      "seq_len": 2048,
+      "micro_batch": 32,
+      "tok_per_s": 241440.0,
+      "achieved_tflops": 234.73,
+      "peak_vram_gb": 42.02,
+      "projected_hrs_per_arm": 2.876,
+      "projected_usd_per_arm": 11.032,
+      "status": "OK"
+    },
+    {
+      "seq_len": 2048,
+      "micro_batch": 64,
+      "tok_per_s": 248273.4,
+      "achieved_tflops": 241.37,
+      "peak_vram_gb": 83.27,
+      "projected_hrs_per_arm": 2.797,
+      "projected_usd_per_arm": 10.729,
+      "status": "OK"
+    },
+    {
+      "seq_len": 8192,
+      "micro_batch": 4,
+      "tok_per_s": 172368.0,
+      "achieved_tflops": 323.74,
+      "peak_vram_gb": 21.39,
+      "projected_hrs_per_arm": 4.029,
+      "projected_usd_per_arm": 15.453,
+      "status": "OK"
+    },
+    {
+      "seq_len": 8192,
+      "micro_batch": 8,
+      "tok_per_s": 177557.5,
+      "achieved_tflops": 333.48,
+      "peak_vram_gb": 42.02,
+      "projected_hrs_per_arm": 3.911,
+      "projected_usd_per_arm": 15.002,
+      "status": "OK"
+    },
+    {
+      "seq_len": 8192,
+      "micro_batch": 16,
+      "tok_per_s": 182318.3,
+      "achieved_tflops": 342.42,
+      "peak_vram_gb": 83.28,
+      "projected_hrs_per_arm": 3.809,
+      "projected_usd_per_arm": 14.61,
+      "status": "OK"
+    }
+  ],
+  "muon_polar5_timing": {
+    "bmm_ms": 10.75,
+    "unbatched_ms": 26.49,
+    "speedup": 2.46
+  },
+  "flex_lpt_probe": {
+    "n_kv_3": {
+      "status": "FAIL: LoweringException: RuntimeError: BACKEND='FLASH' but flash attention cannot be used: CUTE flash attention library is not available. Install a compatible Flash Attention package, fo"
+    },
+    "n_kv_4": {
+      "status": "FAIL: LoweringException: RuntimeError: BACKEND='FLASH' but flash attention cannot be used: CUTE flash attention library is not available. Install a compatible Flash Attention package, fo"
+    }
+  },
+  "sustained_100_steps": {
+    "micro_batch": 64,
+    "seq_len": 2048,
+    "elapsed_s": 126.41,
+    "tok_per_s": 103685.5,
+    "est_usd_this_job": 0.39912
+  },
+  "inductor_cache_entries": 688
+}
