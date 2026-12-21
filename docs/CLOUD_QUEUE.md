@@ -31,7 +31,12 @@ Single source of truth for the complete **Stage 1 push-button launch sequence** 
   - **Month 2 (`Arm 2` + `Arm 3` + `Arm 4`):** `3 × $8.10` = **`$24.31 / $30.00`**.
 
 - [ ] **3. `M07` Gate-1 Pilots (`P1–P4`, `P5a–d`, `P6` → lock `ADR-010`) + Full `Arm 0` & `Arm 1`:**
-  - `uv run modal run scripts/modal_pilots.py --group adamw` *(cap `$2.75`, est. `~$2.05`)*
+  - [x] `uv run modal run scripts/modal_pilots.py --group adamw` *(completed `ap-VXq6tyVNqTCyUIAdqrn7NZ`, `26m43s`, est. `$2.0685`, `0` warnings, `Billed Cost: $0.00`)* — **Winner: `s1_pilot_p1_adamw_6e4` (`adamw_lr=6.0e-4`, `val_bpb=1.313316`, `val_loss=3.916986`) — LOWER BOUNDARY of `{6e-4, 1.5e-3, 3e-3, 6e-3}`!**
+    - `p1_adamw_6e4` (`6.0e-4`): `val_bpb=1.313316`, `val_loss=3.916986`, `train_loss=4.047804`, `max_gn=8.46` (`3` spikes), `345.4K tok/s`, `434.2s`, `$0.5711`
+    - `p2_adamw_1p5e3` (`1.5e-3`): `val_bpb=1.366404`, `val_loss=4.075320`, `train_loss=4.184855`, `max_gn=9.60` (`2` spikes), `393.3K tok/s`, `381.3s`, `$0.5015`
+    - `p4_adamw_6e3` (`6.0e-3`): `val_bpb=1.426072`, `val_loss=4.253282`, `train_loss=4.359410`, `max_gn=11.75` (`2` spikes), `393.4K tok/s`, `381.1s`, `$0.5014`
+    - `p3_adamw_3e3` (`3.0e-3`): `val_bpb=1.437394`, `val_loss=4.287050`, `train_loss=4.383922`, `max_gn=59.96` (`3` spikes), `398.9K tok/s`, `375.9s`, `$0.4945`
+    - Output: `logs/pilots/adamw_summary.json`, `logs/pilots/adamw_summary.md`
   - `uv run modal run scripts/modal_pilots.py --group muon --adamw-lr <BEST_ADAMW>` *(cap `$2.75`, est. `~$2.05`)*
   - `uv run modal run scripts/modal_pilots.py --group normuon --adamw-lr <BEST_ADAMW> --muon-lr <BEST_MUON>` *(cap `$0.85`, est. `~$0.52`)*
   - Lock **`ADR-010`** from `logs/pilots/*_summary.md`
@@ -72,3 +77,4 @@ Single source of truth for the complete **Stage 1 push-button launch sequence** 
 | `M06` Re-cal (`RTX-PRO-6000`, warm Flex) | `ap-hZ4HzGUSHSOhopLy5f0xGs` | `3m0s`; `sustained_50=259.4K tok/s` (`$10.27/arm`, **`2.50×`**!), `LPT n_kv=3 OK (0.875ms)`, `Polar5 2.56×` | `$0.173` (`$0.00` billed) |
 | `M06` Re-cal (`H100 80GB HBM3`, Flex) | `ap-zteCSYV1hWCbopNqn0qa10` | `6m16s`; **WINNER: `mb2k=64` `505.2K tok/s` (`$6.51/arm`, `26%` cheaper!), `mb8k=16` `468.0K tok/s` (`$7.03/arm`)** | `$0.468` (`$0.00` billed) |
 | `M03` Dry-Run (`H100 80GB`, `mb2k=32/8`) | `ap-HpFir5BfNqnOF5mqEdKoBQ` | `4m13s`; `25→ckpt→25` (`50/50` exact, `9.848→5.969`, `val_bpb=2.006`), `41.18 GB` peak, **`421.8K tok/s` (`$8.10/arm` mix)** | `$0.304` (`$0.00` billed) |
+| `M07` Group A (`P1–P4` AdamW Sweep, `H100`) | `ap-VXq6tyVNqTCyUIAdqrn7NZ` | `26m43s`; all 4 completed step `572`, `0` flex warnings; **winner `p1_adamw_6e4` (`6.0e-4`, `val_bpb=1.313316`, lower boundary)** | `$2.068` (`$0.00` billed) |
