@@ -12,7 +12,7 @@ warmup_steps: 30
 cooldown_start: 486
 precision: bf16
 use_compile: true
-attn_backend: sdpa
+attn_backend: flex
 batch_tokens: 262144
 micro_batch_2k: 32
 micro_batch_8k: 8

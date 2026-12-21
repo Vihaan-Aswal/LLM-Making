@@ -25,6 +25,7 @@ from src.model.layers import (
     RMSNorm,
     SwiGLU,
     TransformerBlock,
+    _get_create_block_mask,
     build_causal_flex_block_mask,
     build_causal_sdpa_mask,
 )
@@ -106,7 +107,7 @@ def _build_lpt_flex_block_mask(
     device: torch.device,
 ) -> Any:
     """Build 1:1 BLOCK_SIZE=128 FlexAttention BlockMask for concatenated [C^(1), C^(t)]."""
-    from torch.nn.attention.flex_attention import create_block_mask
+    cbm = _get_create_block_mask(device)
 
     if doc_id is not None:
 
@@ -134,7 +135,7 @@ def _build_lpt_flex_block_mask(
 
         bm_b = None
 
-    return create_block_mask(
+    return cbm(
         mask_mod,
         B=bm_b,
         H=None,
@@ -487,16 +488,13 @@ class LoopedCoreBlock(nn.Module):
             if self.attn_backend == "flex":
                 from torch.nn.attention.flex_attention import flex_attention
 
-                kernel_options = None
-                if q.is_cuda and torch.cuda.get_device_capability(q.device)[0] >= 9:
-                    kernel_options = {"BACKEND": "FLASH"}
                 out = flex_attention(
                     q,
                     k_cat,
                     v_cat,
                     block_mask=lpt_block_mask,
                     enable_gqa=True,
-                    kernel_options=kernel_options,
+                    kernel_options=None,
                 )  # [B, n_q, T, d_head]
             else:
                 if (
@@ -761,6 +759,8 @@ class LoopedTransformerLM(nn.Module):
                     )
 
         x = self.wte(input_ids)  # [B, T, d_model]
+        if x.is_cuda and torch.is_autocast_enabled("cuda"):
+            x = x.to(torch.get_autocast_dtype("cuda"))
 
         # 1. Prelude (unique layers, full causal KV).
         for idx, block in enumerate(self.prelude_blocks):

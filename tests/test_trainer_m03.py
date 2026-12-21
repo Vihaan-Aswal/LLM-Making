@@ -246,3 +246,48 @@ def test_watchdogs_nan_spikes_and_usd_emergency_ckpt(tmp_path: Path) -> None:
     assert len(emergency_ckpts) == 1
     logs = trainer.logger.read_all()
     assert logs and "abort_reason" in logs[-1]
+
+
+@pytest.mark.sm75
+def test_bf16_autocast_keeps_activations_bf16_and_logits_fp32() -> None:
+    if not torch.cuda.is_available():
+        pytest.skip("CUDA unavailable")
+
+    from src.model import DenseTransformerLM, LoopedTransformerLM, toy_12m_config, toy_hero_config
+
+    dev = torch.device("cuda")
+    x_in = torch.randint(3, 128, (2, 16), device=dev)
+
+    for model in (
+        DenseTransformerLM(toy_12m_config()).to(dev),
+        LoopedTransformerLM(toy_hero_config("loop_mup")).to(dev),
+    ):
+        seen: dict[str, torch.dtype] = {}
+        blk0 = model.blocks[0] if hasattr(model, "blocks") else model.prelude_blocks[0]
+
+        def _cap(name: str, store: dict[str, torch.dtype] = seen):
+            def _h(_m, _inp, out):
+                o = out[0] if isinstance(out, tuple) else out
+                store[name] = o.dtype
+
+            return _h
+
+        hs = [
+            blk0.attn_norm.register_forward_hook(_cap("attn_norm")),
+            blk0.attn.q_norm.register_forward_hook(_cap("q_norm")),
+            blk0.attn.rope.register_forward_hook(_cap("rope")),
+            model.final_norm.register_forward_hook(_cap("final_norm")),
+        ]
+        try:
+            with torch.amp.autocast("cuda", dtype=torch.bfloat16):
+                logits, loss = model(x_in, targets=x_in)
+        finally:
+            for h in hs:
+                h.remove()
+
+        assert seen["attn_norm"] == torch.bfloat16
+        assert seen["q_norm"] == torch.bfloat16
+        assert seen["rope"] == torch.bfloat16
+        assert seen["final_norm"] == torch.bfloat16
+        assert logits.dtype == torch.float32
+        assert loss is not None and loss.dtype == torch.float32

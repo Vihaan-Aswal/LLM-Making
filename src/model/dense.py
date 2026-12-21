@@ -144,6 +144,8 @@ class DenseTransformerLM(nn.Module):
                     )
 
         x = self.wte(input_ids)  # [B, T, d_model]
+        if x.is_cuda and torch.is_autocast_enabled("cuda"):
+            x = x.to(torch.get_autocast_dtype("cuda"))
         for layer_idx, block in enumerate(self.blocks):
             if self.engram is not None and layer_idx == self.config.engram_layer_idx:
                 x = self.engram(

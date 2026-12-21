@@ -159,6 +159,9 @@ class Stage1Trainer:
         else:
             self.device = torch.device(device)
 
+        if self.device.type == "cuda":
+            torch.set_float32_matmul_precision("high")
+
         seed_everything(config.seed)
 
         self.model = build_model_from_config(config).to(self.device)

@@ -332,7 +332,7 @@ class EngramLayer(nn.Module):
             alpha_t = torch.zeros((bsz, seq_len, 1), dtype=h_t.dtype, device=dev)
         else:
             dot = (self.h_norm(h_t) * self.k_norm(k_t)).sum(dim=-1, keepdim=True)  # [B, T, 1]
-            alpha_t = torch.sigmoid(dot / math.sqrt(self.d_model))  # [B, T, 1]
+            alpha_t = torch.sigmoid(dot / math.sqrt(self.d_model)).to(h_t.dtype)  # [B, T, 1]
 
         u_t = alpha_t * v_t  # [B, T, d_model]
         u_normed = self.u_norm(u_t)  # [B, T, d_model]

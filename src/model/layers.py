@@ -94,7 +94,9 @@ def build_causal_flex_block_mask(
 
         bm_b = None
 
-    return cbm(mask_mod, B=bm_b, H=None, Q_LEN=t_q, KV_LEN=t_k, device=device)
+    return cbm(
+        mask_mod, B=bm_b, H=None, Q_LEN=t_q, KV_LEN=t_k, BLOCK_SIZE=128, device=device
+    )
 
 
 class RMSNorm(nn.Module):
@@ -106,10 +108,11 @@ class RMSNorm(nn.Module):
         self.weight = nn.Parameter(torch.ones(dim))  # [dim]
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
-        # Compute norm strictly in FP32, then cast back to input dtype.
+        # Compute norm and weight scale in FP32, then cast back to input dtype so BF16
+        # activations are never promoted to FP32 by the FP32 learnable weight parameter.
         x_f32 = x.float()  # [..., dim]
         inv_rms = torch.rsqrt(x_f32.pow(2).mean(dim=-1, keepdim=True) + self.eps)  # [..., 1]
-        return (x_f32 * inv_rms).to(x.dtype) * self.weight  # [..., dim]
+        return ((x_f32 * inv_rms) * self.weight.float()).to(x.dtype)  # [..., dim]
 
 
 class PartialRoPE(nn.Module):
@@ -316,16 +319,13 @@ class GroupedQueryAttention(nn.Module):
             block_mask = build_causal_flex_block_mask(
                 bsz=bsz, t_q=t_q, t_k=t_k, doc_id=doc_id, device=q.device
             )
-        kernel_options = None
-        if q.is_cuda and torch.cuda.get_device_capability(q.device)[0] >= 9:
-            kernel_options = {"BACKEND": "FLASH"}
         return flex_attention(
             q,
             k,
             v,
             block_mask=block_mask,
             enable_gqa=True,
-            kernel_options=kernel_options,
+            kernel_options=None,
         )
 
     def project_qkv(
