@@ -45,8 +45,8 @@ def _write_synthetic_shards(root: Path, *, seq_len: int = 32, n_toks: int = 8192
 
 @pytest.mark.cpu
 def test_all_11_pilot_yamls_and_override_guards() -> None:
-    assert len(PILOT_FILES) == 13
-    assert sum(len(v) for v in PILOT_GROUPS.values()) == 13
+    assert len(PILOT_FILES) == 15
+    assert sum(len(v) for v in PILOT_GROUPS.values()) == 15
 
     # Load all 11 directly and verify exact docs/05 §2.2 pilot schedule.
     for key, fname in PILOT_FILES.items():
@@ -69,6 +69,7 @@ def test_all_11_pilot_yamls_and_override_guards() -> None:
     assert GROUP_MAX_JOB_USD == {
         "adamw_low": 1.50,
         "adamw": 2.75,
+        "muon_low": 1.50,
         "muon": 2.75,
         "normuon": 0.85,
         "loop": 1.60,
@@ -86,11 +87,19 @@ def test_all_11_pilot_yamls_and_override_guards() -> None:
 
     # Groups B, C, D must FAIL loudly without upstream winner overrides.
     with pytest.raises(ValueError, match="--adamw-lr"):
+        resolve_pilot_configs(group="muon_low")
+    with pytest.raises(ValueError, match="--adamw-lr"):
         resolve_pilot_configs(group="muon")
     with pytest.raises(ValueError, match="--adamw-lr"):
         resolve_pilot_configs(group="normuon")
     with pytest.raises(ValueError, match="--optimizer"):
         resolve_pilot_configs(group="loop", adamw_lr=1.5e-3, muon_lr=3e-3)
+
+    # Lower-bracket Muon probe (muon_low): exact LR grid with --adamw-lr override.
+    lbl_ml, muon_low_cfgs, cap_ml = resolve_pilot_configs(group="muon_low", adamw_lr=6e-4)
+    assert lbl_ml == "muon_low" and cap_ml == GROUP_MAX_JOB_USD["muon_low"]
+    assert [c.muon_lr for c in muon_low_cfgs] == [3.75e-4, 7.5e-4]
+    assert all(c.adamw_lr == 6e-4 for c in muon_low_cfgs)
 
     # With overrides, all groups resolve cleanly.
     _, muon_cfgs, _ = resolve_pilot_configs(group="muon", adamw_lr=3e-3, micro_batch_2k=64)

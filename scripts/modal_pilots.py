@@ -58,6 +58,8 @@ PILOT_FILES: dict[str, str] = {
     "p2": "p2_adamw_1p5e3.yaml",
     "p3": "p3_adamw_3e3.yaml",
     "p4": "p4_adamw_6e3.yaml",
+    "p5_low_a": "p5_low_a_muon_3p75e4.yaml",
+    "p5_low_b": "p5_low_b_muon_7p5e4.yaml",
     "p5a": "p5a_muon_1p5e3.yaml",
     "p5b": "p5b_muon_3e3.yaml",
     "p5c": "p5c_muon_6e3.yaml",
@@ -70,6 +72,7 @@ PILOT_FILES: dict[str, str] = {
 PILOT_GROUPS: dict[str, tuple[str, ...]] = {
     "adamw_low": ("p0a", "p0b"),
     "adamw": ("p1", "p2", "p3", "p4"),
+    "muon_low": ("p5_low_a", "p5_low_b"),
     "muon": ("p5a", "p5b", "p5c", "p5d"),
     "normuon": ("p6",),
     "loop": ("p7a", "p7b"),
@@ -78,6 +81,7 @@ PILOT_GROUPS: dict[str, tuple[str, ...]] = {
 GROUP_MAX_JOB_USD: dict[str, float] = {
     "adamw_low": 1.50,
     "adamw": 2.75,
+    "muon_low": 1.50,
     "muon": 2.75,
     "normuon": 0.85,
     "loop": 1.60,
