@@ -391,3 +391,120 @@ def test_eval_val_bpb_torch_compile_parity_sm75(tmp_path: Path) -> None:
     )
     assert comp_loss == pytest.approx(eager_loss, rel=1e-5, abs=1e-5)
     assert comp_bpb == pytest.approx(eager_bpb, rel=1e-5, abs=1e-5)
+
+
+@pytest.mark.cpu
+def test_emergency_checkpoint_preserves_loader_step_and_resumes_exact(tmp_path: Path) -> None:
+    shards_root = tmp_path / "shards"
+    _make_tiny_shards(shards_root, tokens_per_pool=1200)
+    tcfg, ccfg = _mini_train_config("emerg_exact", precision="fp32")
+
+    # Uninterrupted 6-step reference
+    ref = Stage1Trainer(
+        tcfg,
+        shards_root=shards_root,
+        run_dir=tmp_path / "ref",
+        tokenizer_path=TOKENIZER_PATH,
+        device="cpu",
+        curriculum_config=ccfg,
+    )
+    ref.train()
+    ref_logs = ref.logger.read_all()
+
+    # Trip BudgetExceededError right on step 4 (0-indexed step 3 -> 4th step).
+    calls = [0]
+
+    def clock_trip_at_4() -> float:
+        calls[0] += 1
+        return 100.0 if calls[0] >= 4 else 0.0
+
+    cw = CostWatchdog(max_job_usd=1.0, rate_per_sec=0.01, trip_fraction=0.90, clock=clock_trip_at_4)
+    part_a = Stage1Trainer(
+        tcfg,
+        shards_root=shards_root,
+        run_dir=tmp_path / "run",
+        tokenizer_path=TOKENIZER_PATH,
+        device="cpu",
+        curriculum_config=ccfg,
+        cost_watchdog=cw,
+    )
+    with pytest.raises(BudgetExceededError):
+        part_a.train()
+
+    emerg_ckpts = list((tmp_path / "run").glob("emergency_step_*.pt"))
+    assert len(emerg_ckpts) == 1
+    ckpt_payload = torch.load(emerg_ckpts[0], map_location="cpu", weights_only=False)
+    assert ckpt_payload["loader"]["step"] == ckpt_payload["step"]
+
+    # Resume in fresh trainer and verify exact 1..6 continuity + weight parity.
+    part_b = Stage1Trainer(
+        tcfg,
+        shards_root=shards_root,
+        run_dir=tmp_path / "run",
+        tokenizer_path=TOKENIZER_PATH,
+        device="cpu",
+        curriculum_config=ccfg,
+    )
+    part_b.resume(emerg_ckpts[0])
+    res_b = part_b.train()
+    assert res_b["step"] == 6
+    logs_b = part_b.logger.read_all()
+    assert [r["step"] for r in logs_b] == [1, 2, 3, 4, 5, 6]
+    assert all("abort_reason" not in r for r in logs_b)
+    for idx in range(6):
+        assert logs_b[idx]["train_loss"] == ref_logs[idx]["train_loss"]
+    for (k, v_ref), (_, v_res) in zip(
+        ref.model.state_dict().items(), part_b.model.state_dict().items(), strict=True
+    ):
+        assert torch.equal(v_ref.cpu(), v_res.cpu()), f"Weight mismatch on {k}"
+
+
+@pytest.mark.cpu
+def test_legacy_off_by_one_checkpoint_and_dirty_jsonl_resume_clean(tmp_path: Path) -> None:
+    import json
+    import math
+
+    shards_root = tmp_path / "shards"
+    _make_tiny_shards(shards_root, tokens_per_pool=1200)
+    tcfg, ccfg = _mini_train_config("legacy_off1", precision="fp32")
+
+    part_a = Stage1Trainer(
+        tcfg,
+        shards_root=shards_root,
+        run_dir=tmp_path / "run",
+        tokenizer_path=TOKENIZER_PATH,
+        device="cpu",
+        curriculum_config=ccfg,
+    )
+    part_a.train(stop_after_steps=4)
+    ckpt_path = tmp_path / "run" / "latest.pt"
+    ckpt = torch.load(ckpt_path, map_location="cpu", weights_only=False)
+    # Inject legacy bug: loader.step == ckpt["step"] + 1
+    ckpt["loader"]["step"] = ckpt["step"] + 1
+    torch.save(ckpt, ckpt_path)
+
+    # Inject dirty metrics.jsonl rows: abort_reason + duplicate step + future step 5
+    metrics_path = tmp_path / "run" / "metrics.jsonl"
+    with metrics_path.open("a", encoding="utf-8") as f:
+        f.write(json.dumps({"step": 4, "abort_reason": "legacy trip"}) + "\n")
+        f.write(json.dumps({"step": 5, "train_loss": 9.99}) + "\n")
+
+    part_b = Stage1Trainer(
+        tcfg,
+        shards_root=shards_root,
+        run_dir=tmp_path / "run",
+        tokenizer_path=TOKENIZER_PATH,
+        device="cpu",
+        curriculum_config=ccfg,
+    )
+    with pytest.warns(UserWarning, match="Legacy emergency checkpoint offset"):
+        part_b.resume(ckpt_path)
+    res_b = part_b.train()
+    assert res_b["step"] == 6
+    assert (tmp_path / "run" / "ema_final.pt").is_file()
+    ema_eval = part_b.eval_ema_validation(seq_len=16)
+    assert ema_eval is not None and math.isfinite(ema_eval[0]) and math.isfinite(ema_eval[1])
+
+    logs_b = part_b.logger.read_all()
+    assert [r["step"] for r in logs_b] == [1, 2, 3, 4, 5, 6]
+    assert all("abort_reason" not in r for r in logs_b)

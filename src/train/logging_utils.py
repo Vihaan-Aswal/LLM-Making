@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 from pathlib import Path
 from typing import Any
@@ -89,6 +90,43 @@ class JSONLLogger:
             self.close()
         except Exception:
             pass
+
+    def trim_after_step(self, max_step: int) -> int:
+        """Atomically drop abort_reason rows and rows with step > max_step (dedup by step)."""
+        self.close()
+        if not self.path.exists():
+            return 0
+        raw_lines = self.path.read_text(encoding="utf-8").splitlines()
+        kept_by_step: dict[int, str] = {}
+        ordered_steps: list[int] = []
+        removed = 0
+        for line in raw_lines:
+            if not line.strip():
+                removed += 1
+                continue
+            try:
+                rec = json.loads(line)
+            except json.JSONDecodeError:
+                removed += 1
+                continue
+            if "abort_reason" in rec:
+                removed += 1
+                continue
+            step = rec.get("step")
+            if not isinstance(step, int) or step > max_step:
+                removed += 1
+                continue
+            if step in kept_by_step:
+                removed += 1
+            else:
+                ordered_steps.append(step)
+            kept_by_step[step] = json.dumps(rec, separators=(",", ":"))
+        if removed > 0:
+            tmp_path = self.path.parent / f".{self.path.name}.tmp"
+            payload = "".join(f"{kept_by_step[s]}\n" for s in ordered_steps)
+            tmp_path.write_text(payload, encoding="utf-8")
+            os.replace(tmp_path, self.path)
+        return removed
 
     def read_all(self) -> list[dict[str, Any]]:
         self.flush()

@@ -14,6 +14,7 @@ from __future__ import annotations
 import math
 import random
 import time
+import warnings
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -366,6 +367,15 @@ class Stage1Trainer:
         )
         self.step = meta["step"]
         self.tokens_seen = meta["tokens_seen"]
+        if self.loader.step == self.step + 1:
+            warnings.warn(
+                f"Legacy emergency checkpoint offset detected: loader.step={self.loader.step} "
+                f"!= step={self.step}; realigning loader.step={self.step} while keeping current "
+                "ShardPool cursors (R_D=0 preserved).",
+                stacklevel=2,
+            )
+            self.loader.step = self.step
+        self.logger.trim_after_step(self.step)
         return meta
 
     def train(self, *, stop_after_steps: int | None = None) -> dict[str, Any]:
@@ -388,6 +398,7 @@ class Stage1Trainer:
 
         while self.step < target_end:
             step_t0 = time.perf_counter()
+            prev_loader_state = self.loader.state_dict()
             step_batch = self.loader.next_batch()
             phase = int(step_batch["phase"])
             if "raw_u16" in step_batch:
@@ -479,6 +490,7 @@ class Stage1Trainer:
                     step=self.step, loss=loss_val, grad_norm=grad_norm
                 )
             except (TrainingAbortError, BudgetExceededError) as exc:
+                self.loader.load_state_dict(prev_loader_state)
                 self._save(milestone_name=f"emergency_step_{self.step:06d}.pt")
                 self.logger.log(
                     {
