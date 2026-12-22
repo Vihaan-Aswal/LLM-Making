@@ -356,3 +356,75 @@ def test_arm_yamls_preserve_mb32_8_and_set_ckpt_every_3000() -> None:
         assert cfg.micro_batch_2k == 32
         assert cfg.micro_batch_8k == 8
         assert cfg.ckpt_every == 3000
+
+
+@pytest.mark.cpu
+def test_final_step_eval_and_ema_validation(tmp_path: Path) -> None:
+    import math
+
+    from src.train.trainer import Stage1Trainer
+
+    tok = verify_frozen_tokenizer(TOKENIZER_PATH)
+    for pool_name in ("fineweb_train", "fineweb_val"):
+        docs = (f"[{pool_name}] def f_{i}(x): return x + {i}\n" for i in range(200))
+        write_pool_shards(
+            pool_name=pool_name,
+            doc_iterator=docs,
+            tokenizer=tok,
+            out_root=tmp_path / "shards",
+            target_tokens=800,
+            tokens_per_shard=400,
+            repo_id="test/local",
+            revision="deadbeef",
+            license_id="ODC-By-1.0",
+            source_parquets=[f"{pool_name}_0.parquet"],
+        )
+
+    tcfg = TrainConfig(
+        run_tag="final_eval_ema_test",
+        model="toy_12m",
+        optimizer="adamw",
+        adamw_lr=6e-4,
+        schedule="dryrun",
+        total_steps=5,
+        warmup_steps=1,
+        cooldown_start=3,
+        precision="fp32",
+        use_compile=False,
+        attn_backend="sdpa",
+        batch_tokens=64,
+        micro_batch_2k=2,
+        micro_batch_8k=2,
+        eval_every=4,  # 5 % 4 != 0 -> must still eval raw val_bpb at step 5!
+        eval_batches=1,
+        ckpt_every=0,
+        pre_cooldown_step=99,
+        ema_start=3,
+        ema_every=1,
+        ema_decay=0.9,
+    )
+    ccfg = CurriculumConfig(
+        batch_tokens=64,
+        t_short=16,
+        b_short=4,
+        t_long=16,
+        b_long=4,
+        phase1_steps=5,
+        phase2_steps=0,
+        phase3_steps=0,
+        seed=123,
+    )
+    trainer = Stage1Trainer(
+        tcfg,
+        shards_root=tmp_path / "shards",
+        run_dir=tmp_path / "run",
+        tokenizer_path=TOKENIZER_PATH,
+        device="cpu",
+        curriculum_config=ccfg,
+    )
+    res = trainer.train()
+    assert res["last_val_step"] == 5
+    assert res["last_val_bpb"] is not None and math.isfinite(res["last_val_bpb"])
+    ema_res = trainer.eval_ema_validation(seq_len=16)
+    assert ema_res is not None
+    assert math.isfinite(ema_res[0]) and math.isfinite(ema_res[1])

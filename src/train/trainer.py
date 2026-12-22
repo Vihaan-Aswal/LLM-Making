@@ -316,6 +316,13 @@ class Stage1Trainer:
             val_cache=val_cache,
         )
 
+    def eval_ema_validation(self, *, seq_len: int = 2048) -> tuple[float, float] | None:
+        """Load EMA shadow weights into self.model and evaluate cached val_bpb."""
+        if self.ema.shadow is None or self.val_pool is None or self.tokenizer is None:
+            return None
+        self.ema.load_into(self.model)
+        return self.eval_validation(seq_len=seq_len)
+
     def _get_runner(self, seq_len: int) -> nn.Module:
         if not self.config.use_compile:
             return self.model
@@ -504,7 +511,10 @@ class Stage1Trainer:
                 self.val_pool is not None
                 and self.tokenizer is not None
                 and self.config.eval_every > 0
-                and self.step % self.config.eval_every == 0
+                and (
+                    self.step % self.config.eval_every == 0
+                    or self.step == self.config.total_steps
+                )
             ):
                 val_loss, val_bpb = self.eval_validation(seq_len=min(seq_len, 2048))
                 last_val_loss = val_loss

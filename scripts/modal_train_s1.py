@@ -169,9 +169,12 @@ if modal is not None:
         micro_batch_8k: int | None = None,
     ) -> dict[str, Any]:
         """Run or resume a full Stage 1 YAML config on H100 80GB."""
+        import torch
+
         sys.path.insert(0, "/app")
         Path(INDUCTOR_CACHE_DIR).mkdir(parents=True, exist_ok=True)
         Path(TRITON_CACHE_DIR).mkdir(parents=True, exist_ok=True)
+        torch.cuda.reset_peak_memory_stats()
 
         opt_val: OptimizerChoice | None = optimizer or None  # type: ignore[assignment]
         cfg = prepare_train_run_config(
@@ -206,13 +209,38 @@ if modal is not None:
             meta = trainer.resume(latest)
             resumed_step = meta["step"]
         summary = trainer.train()
-        if summary["step"] < cfg.total_steps:
+        ema_val_loss: float | None = None
+        ema_val_bpb: float | None = None
+        if summary["step"] == cfg.total_steps:
+            ema_eval = trainer.eval_ema_validation(seq_len=2048)
+            if ema_eval is not None:
+                ema_val_loss, ema_val_bpb = round(ema_eval[0], 6), round(ema_eval[1], 6)
+        else:
             volume.commit()
+        peak_vram_gb = round(torch.cuda.max_memory_allocated() / 1e9, 2)
+        jsonl_path = run_dir / "metrics.jsonl"
+        lines = jsonl_path.read_text(encoding="utf-8").splitlines() if jsonl_path.exists() else []
         return {
             "run_tag": cfg.run_tag,
+            "gpu": H100_GPU,
             "resumed_from_step": resumed_step,
+            "peak_vram_gb": peak_vram_gb,
+            "raw_val_loss": (
+                round(float(summary["last_val_loss"]), 6)
+                if summary.get("last_val_loss") is not None
+                else None
+            ),
+            "raw_val_bpb": (
+                round(float(summary["last_val_bpb"]), 6)
+                if summary.get("last_val_bpb") is not None
+                else None
+            ),
+            "ema_val_loss": ema_val_loss,
+            "ema_val_bpb": ema_val_bpb,
             "summary": summary,
-            "est_usd": watchdog.estimated_usd(),
+            "jsonl_line_count": len(lines),
+            "jsonl_lines": lines,
+            "est_usd": round(watchdog.estimated_usd(), 5),
         }
 
     @app.local_entrypoint()
@@ -246,4 +274,14 @@ if modal is not None:
             micro_batch_2k=None if micro_batch_2k < 0 else micro_batch_2k,
             micro_batch_8k=None if micro_batch_8k < 0 else micro_batch_8k,
         )
-        print(json.dumps(result, indent=2))
+        logs_dir = REPO_ROOT / "logs"
+        logs_dir.mkdir(parents=True, exist_ok=True)
+        run_tag = result["run_tag"]
+        jsonl_path = logs_dir / f"{run_tag}_metrics.jsonl"
+        jsonl_path.write_text("\n".join(result["jsonl_lines"]) + "\n", encoding="utf-8")
+        compact = {k: v for k, v in result.items() if k != "jsonl_lines"}
+        summary_path = logs_dir / f"{Path(config).stem}_summary.json"
+        summary_path.write_text(json.dumps(compact, indent=2) + "\n", encoding="utf-8")
+        print(json.dumps(compact, indent=2))
+        print(f"Synced metrics to {jsonl_path} ({result['jsonl_line_count']} lines)")
+        print(f"Synced summary to {summary_path}")
