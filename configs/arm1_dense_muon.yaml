@@ -1,10 +1,10 @@
 # Stage 1 Arm 1 — Dense 111.7M (Shape-Batched Split-Muon + Polar5 + CWD)
-# LR/variant placeholder PENDING_ADR_010 (finalized by Gate-1 pilots P5a-d + P6)
+# Optimizer & LRs locked by ADR-010 (polar5 @ 6.0e-4 / 1.5e-3 -> val_bpb=1.180360)
 run_tag: s1_arm1_dense_muon
 model: arm0_dense
 optimizer: polar5
-adamw_lr: 0.0015
-muon_lr: 0.003
+adamw_lr: 0.0006
+muon_lr: 0.0015
 wd: 0.1
 grad_clip: 1.0
 schedule: full
@@ -27,4 +27,4 @@ ema_decay: 0.95
 seed: 1337
 max_job_usd: 9.0
 spike_limit: 20
-lr_status: PENDING_ADR_010
+lr_status: LOCKED_ADR_010

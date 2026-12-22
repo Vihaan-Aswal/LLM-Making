@@ -1,10 +1,10 @@
 # Stage 1 Arm 4 (Hero Dual-Spine) — Loop-LPT 62.93M GPU + Layer-2 Engram 134.26M
-# Transition rule & LR placeholder PENDING_ADR_011 (finalized by Gate-1 pilots P7a-b)
+# Optimizer & LRs locked by ADR-010; transition rule PENDING_ADR_011 (P7a-b)
 run_tag: s1_arm4_hero_dualspine
 model: arm4_hero_p7a
 optimizer: polar5
-adamw_lr: 0.0015
-muon_lr: 0.003
+adamw_lr: 0.0006
+muon_lr: 0.0015
 wd: 0.1
 grad_clip: 1.0
 schedule: full

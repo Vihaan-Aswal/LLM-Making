@@ -1,0 +1,27 @@
+{
+  "group": "normuon",
+  "n_pilots": 1,
+  "winner": "s1_pilot_p6_normuon_ns5",
+  "total_est_usd": 0.51829,
+  "ranked": [
+    {
+      "run_tag": "s1_pilot_p6_normuon_ns5",
+      "model": "arm0_dense",
+      "optimizer": "normuon_ns5",
+      "adamw_lr": 0.0006,
+      "muon_lr": 0.0015,
+      "total_steps": 572,
+      "tokens_seen": 149946368,
+      "last_train_loss": 3.6457529067993164,
+      "max_grad_norm": 11.840733,
+      "spike_steps": 16,
+      "val_loss": 3.527946,
+      "val_bpb": 1.182876,
+      "tok_per_s": 380572.9,
+      "elapsed_s": 394.002,
+      "est_usd": 0.51829,
+      "skipped": false
+    }
+  ],
+  "markdown_table": "# Pilot Summary: `normuon`\n\n| Rank | Run Tag | Model | Opt | AdamW LR | Muon LR | Val BPB | Val Loss | Est USD |\n| :---: | :--- | :--- | :--- | :---: | :---: | :---: | :---: | :---: |\n| 1 | `s1_pilot_p6_normuon_ns5` | `arm0_dense` | `normuon_ns5` | 6.00e-04 | 1.50e-03 | 1.18288 | 3.52795 | $0.5183 |\n"
+}

@@ -1,9 +1,9 @@
 # Stage 1 Arm 0 — Dense 111.7M Baseline (Tuned AdamW)
-# LR placeholder PENDING_ADR_010 (finalized by Gate-1 pilots P1-P4)
+# LR locked by ADR-010 (Gate-1 6-point AdamW sweep: 6.0e-4 -> val_bpb=1.313316)
 run_tag: s1_arm0_dense_adamw
 model: arm0_dense
 optimizer: adamw
-adamw_lr: 0.0015
+adamw_lr: 0.0006
 muon_lr: 0.0
 wd: 0.1
 grad_clip: 1.0
@@ -27,4 +27,4 @@ ema_decay: 0.95
 seed: 1337
 max_job_usd: 9.0
 spike_limit: 20
-lr_status: PENDING_ADR_010
+lr_status: LOCKED_ADR_010

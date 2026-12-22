@@ -49,8 +49,8 @@ Single source of truth for the complete **Stage 1 push-button launch sequence** 
       - `p5d_muon_1p2e2` (`1.2e-2`): `val_bpb=1.210684` (`Δ=-0.102632`), `val_loss=3.610884`, `train_loss=3.737099`, `max_gn=8.63` (`8` spikes), `392.7K tok/s`, `$0.5023`
       - `p5_low_a_muon_3p75e4` (`3.75e-4`): `val_bpb=1.236360` (`Δ=-0.076956`), `val_loss=3.687462`, `train_loss=3.805409`, `max_gn=16.95` (`28` spikes), `387.9K tok/s`, `$0.5086`
     - Outputs: `logs/pilots/muon_summary.json`, `logs/pilots/muon_summary.md`, `logs/pilots/muon_low_summary.json`, `logs/pilots/muon_low_summary.md`
-  - `uv run modal run scripts/modal_pilots.py --group normuon --adamw-lr <BEST_ADAMW> --muon-lr <BEST_MUON>` *(cap `$0.85`, est. `~$0.52`)*
-  - Lock **`ADR-010`** from `logs/pilots/*_summary.md`
+  - [x] `uv run modal run scripts/modal_pilots.py --group normuon --adamw-lr 6e-4 --muon-lr 1.5e-3` *(completed `ap-h9t00fKlqSmUJuwUuFJ1ig`, `6m52s`, est. `$0.5183`, `0` warnings, `Billed Cost: $0.00`)* — `val_bpb=1.182876` (`Δ=-0.130440` vs AdamW, **`+0.002516` worse than `Polar5`**), `val_loss=3.527946`, `train_loss=3.645753`, `max_gn=11.84` (`16` spikes), `380.6K tok/s`. Output: `logs/pilots/normuon_summary.json`, `logs/pilots/normuon_summary.md`
+  - [x] **Locked `ADR-010` (2026-12-22):** Primary optimizer **`polar5`** (Split-Muon + Polar5 + CWD), **`adamw_lr=6.0e-4`**, **`muon_lr=1.5e-3`** (`1.180360` vs `NorMuon 1.182876` vs `AdamW 1.313316`). Updated `configs/arm0..4*.yaml` (`arm2`/`arm4` remain `PENDING_ADR_011`).
   - `uv run modal run scripts/modal_train_s1.py --config configs/arm0_dense_adamw.yaml --adamw-lr <BEST_ADAMW> --micro-batch-2k <M06_MB2K> --micro-batch-8k <M06_MB8K>` *(est. `~$6.68`, auto-resumes from `latest.pt`)*
   - `uv run modal run scripts/modal_train_s1.py --config configs/arm1_dense_muon.yaml --optimizer <ADR010_OPT> --adamw-lr <BEST_ADAMW> --muon-lr <BEST_MUON> --micro-batch-2k <M06_MB2K> --micro-batch-8k <M06_MB8K>` *(est. `~$6.84`)*
 
@@ -92,3 +92,4 @@ Single source of truth for the complete **Stage 1 push-button launch sequence** 
 | `M07` `adamw_low` (`P0a–b`, `H100`) | `ap-88aCKqFffV99Ni29uyVglt` | `12m57s`; `p0b` `3e-4` (`1.3781`), `p0a` `1.5e-4` (`1.5064`), `~398K tok/s`; **locked `6.0e-4` as strictly interior winner** | `$0.990` (`$0.00` billed) |
 | `M07` Group B (`P5a–d` Split-Muon Polar5, `H100`) | `ap-JGbBtP3MkoyWEvyW0afTmT` | `26m35s`; all 4 beat AdamW by `>0.10` BPB; **winner `p5a_muon_1p5e3` (`1.5e-3`, `val_bpb=1.180360`, `-0.1330` vs AdamW, lower boundary)** | `$2.062` (`$0.00` billed) |
 | `M07` `muon_low` (`P5-low-a/b`, `H100`) | `ap-GwVTQo4YvfbG6Ka4ddiCOX` | `13m9s`; `7.5e-4` (`1.1972`), `3.75e-4` (`1.2364`), `~392K tok/s`; **locked `1.5e-3` as strictly interior winner** | `$1.007` (`$0.00` billed) |
+| `M07` Group C (`P6` NorMuon + NS5, `H100`) | `ap-h9t00fKlqSmUJuwUuFJ1ig` | `6m52s`; `val_bpb=1.182876` (`+0.002516` vs Polar5); **locked `ADR-010`: `polar5`, `6.0e-4 / 1.5e-3`** | `$0.518` (`$0.00` billed) |

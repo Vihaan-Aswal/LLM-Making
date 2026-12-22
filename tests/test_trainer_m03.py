@@ -98,11 +98,14 @@ def test_yaml_configs_parse_and_fingerprint() -> None:
         if "arm0" in fname:
             assert cfg.optimizer == "adamw"
             assert cfg.total_steps == 9537
-            assert cfg.lr_status == "PENDING_ADR_010"
+            assert cfg.adamw_lr == 6e-4
+            assert cfg.lr_status == "LOCKED_ADR_010"
         elif "arm1" in fname:
             assert cfg.optimizer == "polar5"
             assert cfg.total_steps == 9537
-            assert cfg.lr_status == "PENDING_ADR_010"
+            assert cfg.adamw_lr == 6e-4
+            assert cfg.muon_lr == 1.5e-3
+            assert cfg.lr_status == "LOCKED_ADR_010"
         else:
             assert cfg.total_steps == 50
             assert cfg.ckpt_every == 25
