@@ -40,12 +40,15 @@ Single source of truth for the complete **Stage 1 push-button launch sequence** 
       - `p3_adamw_3e3` (`3.0e-3`): `val_bpb=1.437394`, `val_loss=4.287050`, `train_loss=4.383922`, `max_gn=59.96` (`3` spikes), `398.9K tok/s`, `$0.4945`
       - `p0a_adamw_1p5e4` (`1.5e-4`): `val_bpb=1.506443`, `val_loss=4.492990`, `train_loss=4.586265`, `max_gn=44.55` (`5` spikes), `396.0K tok/s`, `$0.4980`
     - Outputs: `logs/pilots/adamw_summary.json`, `logs/pilots/adamw_summary.md`, `logs/pilots/adamw_low_summary.json`, `logs/pilots/adamw_low_summary.md`
-  - [x] `uv run modal run scripts/modal_pilots.py --group muon --adamw-lr 6e-4` *(completed `ap-JGbBtP3MkoyWEvyW0afTmT`, `26m35s`, est. `$2.0620`, `0` warnings, `Billed Cost: $0.00`)* — **Winner: `s1_pilot_p5a_muon_1p5e3` (`muon_lr=1.5e-3`, `val_bpb=1.180360`, `-0.132956` vs AdamW `1.313316`) — LOWER BOUNDARY of `{1.5e-3, 3.0e-3, 6.0e-3, 1.2e-2}`!**
-    - `p5a_muon_1p5e3` (`1.5e-3`): `val_bpb=1.180360` (`Δ=-0.132956`), `val_loss=3.520442`, `train_loss=3.636350`, `max_gn=8.43` (`20` spikes), `365.0K tok/s`, `$0.5404`
-    - `p5b_muon_3e3` (`3.0e-3`): `val_bpb=1.187622` (`Δ=-0.125694`), `val_loss=3.542100`, `train_loss=3.663209`, `max_gn=10.35` (`15` spikes), `382.9K tok/s`, `$0.5152`
-    - `p5c_muon_6e3` (`6.0e-3`): `val_bpb=1.199374` (`Δ=-0.113942`), `val_loss=3.577151`, `train_loss=3.699851`, `max_gn=11.86` (`11` spikes), `391.2K tok/s`, `$0.5042`
-    - `p5d_muon_1p2e2` (`1.2e-2`): `val_bpb=1.210684` (`Δ=-0.102632`), `val_loss=3.610884`, `train_loss=3.737099`, `max_gn=8.63` (`8` spikes), `392.7K tok/s`, `$0.5023`
-    - Outputs: `logs/pilots/muon_summary.json`, `logs/pilots/muon_summary.md`
+  - [x] `uv run modal run scripts/modal_pilots.py --group muon --adamw-lr 6e-4` + `--group muon_low --adamw-lr 6e-4` *(completed `ap-JGbBtP3MkoyWEvyW0afTmT` `$2.0620` + `ap-GwVTQo4YvfbG6Ka4ddiCOX` `$1.0074`, `0` warnings, `Billed Cost: $0.00`)* — **Strictly interior winner: `s1_pilot_p5a_muon_1p5e3` (`muon_lr=1.5e-3`, `val_bpb=1.180360`, `-0.132956` vs AdamW `1.313316`)!**
+    - Combined 6-point Split-Muon Polar5+CWD LR bowl (`3.75e-4` → `1.2e-2` @ `adamw_lr=6.0e-4`, ranked by `val_bpb`):
+      - `p5a_muon_1p5e3` (`1.5e-3`): `val_bpb=1.180360` (`Δ=-0.132956`), `val_loss=3.520442`, `train_loss=3.636350`, `max_gn=8.43` (`20` spikes), `365.0K tok/s`, `$0.5404`
+      - `p5b_muon_3e3` (`3.0e-3`): `val_bpb=1.187622` (`Δ=-0.125694`), `val_loss=3.542100`, `train_loss=3.663209`, `max_gn=10.35` (`15` spikes), `382.9K tok/s`, `$0.5152`
+      - `p5_low_b_muon_7p5e4` (`7.5e-4`): `val_bpb=1.197199` (`Δ=-0.116117`), `val_loss=3.570665`, `train_loss=3.688201`, `max_gn=12.07` (`24` spikes), `395.4K tok/s`, `$0.4989`
+      - `p5c_muon_6e3` (`6.0e-3`): `val_bpb=1.199374` (`Δ=-0.113942`), `val_loss=3.577151`, `train_loss=3.699851`, `max_gn=11.86` (`11` spikes), `391.2K tok/s`, `$0.5042`
+      - `p5d_muon_1p2e2` (`1.2e-2`): `val_bpb=1.210684` (`Δ=-0.102632`), `val_loss=3.610884`, `train_loss=3.737099`, `max_gn=8.63` (`8` spikes), `392.7K tok/s`, `$0.5023`
+      - `p5_low_a_muon_3p75e4` (`3.75e-4`): `val_bpb=1.236360` (`Δ=-0.076956`), `val_loss=3.687462`, `train_loss=3.805409`, `max_gn=16.95` (`28` spikes), `387.9K tok/s`, `$0.5086`
+    - Outputs: `logs/pilots/muon_summary.json`, `logs/pilots/muon_summary.md`, `logs/pilots/muon_low_summary.json`, `logs/pilots/muon_low_summary.md`
   - `uv run modal run scripts/modal_pilots.py --group normuon --adamw-lr <BEST_ADAMW> --muon-lr <BEST_MUON>` *(cap `$0.85`, est. `~$0.52`)*
   - Lock **`ADR-010`** from `logs/pilots/*_summary.md`
   - `uv run modal run scripts/modal_train_s1.py --config configs/arm0_dense_adamw.yaml --adamw-lr <BEST_ADAMW> --micro-batch-2k <M06_MB2K> --micro-batch-8k <M06_MB8K>` *(est. `~$6.68`, auto-resumes from `latest.pt`)*
@@ -88,3 +91,4 @@ Single source of truth for the complete **Stage 1 push-button launch sequence** 
 | `M07` Group A (`P1–P4` AdamW Sweep, `H100`) | `ap-VXq6tyVNqTCyUIAdqrn7NZ` | `26m43s`; all 4 completed step `572`, `0` flex warnings; **winner `p1_adamw_6e4` (`6.0e-4`, `val_bpb=1.313316`, lower boundary)** | `$2.068` (`$0.00` billed) |
 | `M07` `adamw_low` (`P0a–b`, `H100`) | `ap-88aCKqFffV99Ni29uyVglt` | `12m57s`; `p0b` `3e-4` (`1.3781`), `p0a` `1.5e-4` (`1.5064`), `~398K tok/s`; **locked `6.0e-4` as strictly interior winner** | `$0.990` (`$0.00` billed) |
 | `M07` Group B (`P5a–d` Split-Muon Polar5, `H100`) | `ap-JGbBtP3MkoyWEvyW0afTmT` | `26m35s`; all 4 beat AdamW by `>0.10` BPB; **winner `p5a_muon_1p5e3` (`1.5e-3`, `val_bpb=1.180360`, `-0.1330` vs AdamW, lower boundary)** | `$2.062` (`$0.00` billed) |
+| `M07` `muon_low` (`P5-low-a/b`, `H100`) | `ap-GwVTQo4YvfbG6Ka4ddiCOX` | `13m9s`; `7.5e-4` (`1.1972`), `3.75e-4` (`1.2364`), `~392K tok/s`; **locked `1.5e-3` as strictly interior winner** | `$1.007` (`$0.00` billed) |

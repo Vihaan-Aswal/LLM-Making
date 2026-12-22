@@ -1,0 +1,45 @@
+{
+  "group": "muon_low",
+  "n_pilots": 2,
+  "winner": "s1_pilot_p5_low_b_muon_7p5e4",
+  "total_est_usd": 1.00743,
+  "ranked": [
+    {
+      "run_tag": "s1_pilot_p5_low_b_muon_7p5e4",
+      "model": "arm0_dense",
+      "optimizer": "polar5",
+      "adamw_lr": 0.0006,
+      "muon_lr": 0.00075,
+      "total_steps": 572,
+      "tokens_seen": 149946368,
+      "last_train_loss": 3.688201427459717,
+      "max_grad_norm": 12.066225,
+      "spike_steps": 24,
+      "val_loss": 3.570665,
+      "val_bpb": 1.197199,
+      "tok_per_s": 395388.3,
+      "elapsed_s": 379.238,
+      "est_usd": 0.49887,
+      "skipped": false
+    },
+    {
+      "run_tag": "s1_pilot_p5_low_a_muon_3p75e4",
+      "model": "arm0_dense",
+      "optimizer": "polar5",
+      "adamw_lr": 0.0006,
+      "muon_lr": 0.000375,
+      "total_steps": 572,
+      "tokens_seen": 149946368,
+      "last_train_loss": 3.8054094314575195,
+      "max_grad_norm": 16.947243,
+      "spike_steps": 28,
+      "val_loss": 3.687462,
+      "val_bpb": 1.23636,
+      "tok_per_s": 387850.3,
+      "elapsed_s": 386.609,
+      "est_usd": 0.50856,
+      "skipped": false
+    }
+  ],
+  "markdown_table": "# Pilot Summary: `muon_low`\n\n| Rank | Run Tag | Model | Opt | AdamW LR | Muon LR | Val BPB | Val Loss | Est USD |\n| :---: | :--- | :--- | :--- | :---: | :---: | :---: | :---: | :---: |\n| 1 | `s1_pilot_p5_low_b_muon_7p5e4` | `arm0_dense` | `polar5` | 6.00e-04 | 7.50e-04 | 1.19720 | 3.57066 | $0.4989 |\n| 2 | `s1_pilot_p5_low_a_muon_3p75e4` | `arm0_dense` | `polar5` | 6.00e-04 | 3.75e-04 | 1.23636 | 3.68746 | $0.5086 |\n"
+}
