@@ -12,7 +12,7 @@ import torch.nn as nn
 
 
 class CPUTailEMA:
-    """Maintains FP32 shadow weights strictly on CPU (0 bytes GPU VRAM)."""
+    """Maintains FP32 Tail-EMA shadow weights (CPU default, optional GPU HBM on >=16 GB GPUs)."""
 
     def __init__(
         self,
@@ -20,6 +20,7 @@ class CPUTailEMA:
         start_step: int = 8106,
         update_every: int = 20,
         decay: float = 0.95,
+        use_gpu_shadow: bool = False,
     ) -> None:
         if update_every <= 0:
             raise ValueError(f"update_every must be > 0, got {update_every}")
@@ -28,8 +29,14 @@ class CPUTailEMA:
         self.start_step = start_step
         self.update_every = update_every
         self.decay = float(decay)
+        self.use_gpu_shadow = bool(use_gpu_shadow)
         self.shadow: dict[str, torch.Tensor] | None = None
         self.updates: int = 0
+
+    def _shadow_device(self, param: torch.Tensor) -> torch.device:
+        if self.use_gpu_shadow and param.is_cuda:
+            return param.device
+        return torch.device("cpu")
 
     @torch.no_grad()
     def maybe_update(self, model: nn.Module, step: int) -> bool:
@@ -40,7 +47,7 @@ class CPUTailEMA:
         if self.shadow is None:
             if step == self.start_step:
                 self.shadow = {
-                    name: p.detach().float().cpu().clone()
+                    name: p.detach().to(device=self._shadow_device(p), dtype=torch.float32).clone()
                     for name, p in model.named_parameters()
                 }
                 self.updates = 0
@@ -48,10 +55,24 @@ class CPUTailEMA:
             return False
 
         if step > self.start_step and (step - self.start_step) % self.update_every == 0:
-            d = self.decay
-            one_minus_d = 1.0 - d
-            for name, p in model.named_parameters():
-                self.shadow[name].mul_(d).add_(p.detach().float().cpu(), alpha=one_minus_d)
+            one_minus_d = 1.0 - self.decay
+            if self.use_gpu_shadow:
+                shadow_list: list[torch.Tensor] = []
+                param_list: list[torch.Tensor] = []
+                for name, p in model.named_parameters():
+                    s_t = self.shadow[name]
+                    target_dev = self._shadow_device(p)
+                    if s_t.device != target_dev:
+                        s_t = s_t.to(device=target_dev, dtype=torch.float32)
+                        self.shadow[name] = s_t
+                    shadow_list.append(s_t)
+                    param_list.append(p.detach().float())
+                if shadow_list:
+                    torch._foreach_lerp_(shadow_list, param_list, one_minus_d)
+            else:
+                d = self.decay
+                for name, p in model.named_parameters():
+                    self.shadow[name].mul_(d).add_(p.detach().float().cpu(), alpha=one_minus_d)
             self.updates += 1
             return True
         return False
@@ -59,7 +80,7 @@ class CPUTailEMA:
     def export_state_dict(self) -> dict[str, torch.Tensor]:
         if self.shadow is None:
             raise RuntimeError("CPUTailEMA shadow is not initialized yet")
-        return {k: v.clone() for k, v in self.shadow.items()}
+        return {k: v.detach().float().cpu().clone() for k, v in self.shadow.items()}
 
     @torch.no_grad()
     def load_into(self, model: nn.Module) -> None:
@@ -74,7 +95,7 @@ class CPUTailEMA:
             "update_every": self.update_every,
             "decay": self.decay,
             "updates": self.updates,
-            "shadow": {k: v.clone() for k, v in self.shadow.items()}
+            "shadow": {k: v.detach().float().cpu().clone() for k, v in self.shadow.items()}
             if self.shadow is not None
             else None,
         }

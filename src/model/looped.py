@@ -26,6 +26,7 @@ from src.model.layers import (
     SwiGLU,
     TransformerBlock,
     _get_create_block_mask,
+    _pack_block_mask,
     build_causal_flex_block_mask,
     build_causal_sdpa_mask,
 )
@@ -105,9 +106,10 @@ def _build_lpt_flex_block_mask(
     lpt_window: int,
     doc_id: torch.Tensor | None,
     device: torch.device,
+    block_size: int = 128,
 ) -> Any:
-    """Build 1:1 BLOCK_SIZE=128 FlexAttention BlockMask for concatenated [C^(1), C^(t)]."""
-    cbm = _get_create_block_mask(device)
+    """Build 1:1 BLOCK_SIZE=128 FlexAttention BlockMask for [C^(1), C^(t)] in O(blocks)."""
+    from torch.nn.attention.flex_attention import BlockMask
 
     if doc_id is not None:
 
@@ -135,15 +137,61 @@ def _build_lpt_flex_block_mask(
 
         bm_b = None
 
-    return cbm(
-        mask_mod,
-        B=bm_b,
-        H=None,
-        Q_LEN=t_q,
-        KV_LEN=2 * t_q,
-        BLOCK_SIZE=128,
-        device=device,
+    if t_q % block_size != 0 or lpt_window > block_size:
+        cbm = _get_create_block_mask(device)
+        return cbm(
+            mask_mod,
+            B=bm_b,
+            H=None,
+            Q_LEN=t_q,
+            KV_LEN=2 * t_q,
+            BLOCK_SIZE=block_size,
+            device=device,
+        )
+
+    n_blk = t_q // block_size
+    blk_idx = torch.arange(n_blk, device=device)
+    q_blk = blk_idx.view(1, 1, n_blk, 1)  # [1, 1, N, 1]
+    k_blk = blk_idx.view(1, 1, 1, n_blk)  # [1, 1, 1, N]
+    blk_span = math.ceil((lpt_window - 1) / block_size)
+
+    if doc_id is not None:
+        doc_blocks = doc_id.view(bsz, n_blk, block_size)
+        doc_min = doc_blocks[:, :, 0]
+        doc_max = doc_blocks[:, :, -1]
+        q_min = doc_min.view(bsz, 1, n_blk, 1)
+        q_max = doc_max.view(bsz, 1, n_blk, 1)
+        k_min = doc_min.view(bsz, 1, 1, n_blk)
+        k_max = doc_max.view(bsz, 1, 1, n_blk)
+
+        shared_full = (k_blk < q_blk) & (q_max == k_min)
+        shared_partial = (k_blk <= q_blk) & (q_min <= k_max) & (~shared_full)
+        local_partial = (k_blk <= q_blk) & ((q_blk - k_blk) <= blk_span) & (q_min <= k_max)
+        local_full = torch.zeros_like(local_partial)
+    else:
+        shared_full = (k_blk < q_blk).expand(1, 1, n_blk, n_blk)
+        shared_partial = (k_blk == q_blk).expand(1, 1, n_blk, n_blk)
+        local_partial = ((k_blk <= q_blk) & ((q_blk - k_blk) <= blk_span)).expand(
+            1, 1, n_blk, n_blk
+        )
+        local_full = torch.zeros_like(local_partial)
+
+    full_mask = torch.cat([shared_full, local_full], dim=-1)  # [B, 1, N, 2N]
+    partial_mask = torch.cat([shared_partial, local_partial], dim=-1)  # [B, 1, N, 2N]
+    kv_num, kv_idx = _pack_block_mask(partial_mask)
+    full_num, full_idx = _pack_block_mask(full_mask)
+    return BlockMask.from_kv_blocks(
+        kv_num,
+        kv_idx,
+        full_num,
+        full_idx,
+        BLOCK_SIZE=block_size,
+        mask_mod=mask_mod,
+        seq_lengths=(t_q, 2 * t_q),
     )
+
+
+build_lpt_flex_block_mask = _build_lpt_flex_block_mask
 
 
 class LPTKVCache:
@@ -695,9 +743,10 @@ class LoopedTransformerLM(nn.Module):
         causal_sdpa_mask: tuple[torch.Tensor | None, bool] | None = None,
         lpt_block_mask: Any | None = None,
         logits_to_keep: int | torch.Tensor | None = None,
+        return_logits: bool = True,
     ) -> (
-        tuple[torch.Tensor, torch.Tensor | None]
-        | tuple[torch.Tensor, torch.Tensor | None, dict[str, Any]]
+        tuple[torch.Tensor | None, torch.Tensor | None]
+        | tuple[torch.Tensor | None, torch.Tensor | None, dict[str, Any]]
     ):
         if logits_to_keep is not None and targets is not None:
             raise ValueError("logits_to_keep cannot be combined with targets")
@@ -887,6 +936,10 @@ class LoopedTransformerLM(nn.Module):
                 targets.reshape(-1),
                 ignore_index=-100,
             )
+            if not return_logits:
+                if return_diagnostics:
+                    return None, loss, {"recursion_rms": recursion_rms}
+                return None, loss
 
         if return_diagnostics:
             return logits, loss, {"recursion_rms": recursion_rms}

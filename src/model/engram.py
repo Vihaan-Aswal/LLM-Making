@@ -317,12 +317,11 @@ class EngramLayer(nn.Module):
         else:
             e_raw = F.embedding(flat_idx, self.e_flat.weight).to(h_t.dtype)  # [B, T, 16, d_emb]
 
-        # Zero out invalid n-gram slices crossing <|eos|> or doc boundaries.
-        m_n2 = valid_n2.to(h_t.dtype).unsqueeze(-1).unsqueeze(-1)  # [B, T, 1, 1]
-        m_n3 = valid_n3.to(h_t.dtype).unsqueeze(-1).unsqueeze(-1)  # [B, T, 1, 1]
-        e_n2 = e_raw[:, :, :8, :] * m_n2  # [B, T, 8, d_emb]
-        e_n3 = e_raw[:, :, 8:, :] * m_n3  # [B, T, 8, d_emb]
-        e_t = torch.cat([e_n2, e_n3], dim=2).reshape(bsz, seq_len, self.e_dim_total)  # [B, T, 512]
+        # Zero out invalid n-gram slices crossing <|eos|> or doc boundaries via one broadcast mask.
+        m_n2 = valid_n2.to(h_t.dtype).unsqueeze(-1).expand(bsz, seq_len, self.n_heads)  # [B, T, 8]
+        m_n3 = valid_n3.to(h_t.dtype).unsqueeze(-1).expand(bsz, seq_len, self.n_heads)  # [B, T, 8]
+        mask_16 = torch.cat([m_n2, m_n3], dim=-1).unsqueeze(-1)  # [B, T, 16, 1]
+        e_t = (e_raw * mask_16).reshape(bsz, seq_len, self.e_dim_total)  # [B, T, 512]
 
         k_t = self.w_k_eng(e_t)  # [B, T, d_model]
         v_t = self.w_v_eng(e_t)  # [B, T, d_model]

@@ -11,6 +11,8 @@ from __future__ import annotations
 import math
 import os
 import random
+import shutil
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -102,7 +104,14 @@ def save_checkpoint(
 
     if milestone_name is not None:
         m_path = out_dir / milestone_name
-        _atomic_torch_save(payload, m_path)
+        tmp_path = out_dir / f".{milestone_name}.tmp"
+        if tmp_path.exists():
+            tmp_path.unlink()
+        try:
+            os.link(latest_path, tmp_path)
+        except OSError:
+            shutil.copy2(latest_path, tmp_path)
+        os.replace(tmp_path, m_path)
         return m_path
     return latest_path
 
@@ -144,8 +153,19 @@ def load_checkpoint(
     }
 
 
-@torch.no_grad()
-def eval_val_bpb(
+@dataclass
+class CachedValSet:
+    """Pre-loaded static validation batches, UTF-8 byte total, and optional Flex BlockMasks."""
+
+    seq_len: int
+    batch_size: int
+    num_batches: int
+    total_valid_tokens: int
+    total_utf8_bytes: int
+    batches: list[dict[str, Any]]
+
+
+def build_val_cache(
     model: nn.Module,
     val_pool: ShardPool,
     tokenizer: Tokenizer,
@@ -154,24 +174,15 @@ def eval_val_bpb(
     batch_size: int = 4,
     num_batches: int = 4,
     device: torch.device | str = "cuda",
-    precision: str = "bf16",
     eos_token_id: int = 2,
-    compiled_model: Any | None = None,
-) -> tuple[float, float]:
-    """Evaluate (mean_ce_loss_nats, bits_per_byte) on val_pool using exact UTF-8 byte counts."""
+    use_compiled_flex: bool = False,
+) -> CachedValSet:
+    """Read val_pool once, compute UTF-8 byte count, and cache tensors/BlockMasks on device."""
     base_model = unwrap_model(model)
-    was_training = base_model.training
-    base_model.eval()
-    runner = compiled_model if compiled_model is not None else model
-    use_compiled_flex = (
-        compiled_model is not None or hasattr(model, "_orig_mod")
-    ) and getattr(getattr(base_model, "config", None), "attn_backend", None) == "flex"
+    dev = torch.device(device)
     saved_pool_state = val_pool.state_dict()
     val_pool.load_state_dict({"shard_idx": 0, "token_offset": 0})
-
-    dev = torch.device(device)
-    use_bf16 = precision == "bf16" and dev.type == "cuda"
-    total_nll_nats = 0.0
+    batches: list[dict[str, Any]] = []
     total_valid_tokens = 0
     total_utf8_bytes = 0
 
@@ -191,10 +202,7 @@ def eval_val_bpb(
                     doc_id=doc_id,
                     device=dev,
                 )
-                if (
-                    isinstance(base_model, LoopedTransformerLM)
-                    and base_model.config.n_loops >= 2
-                ):
+                if isinstance(base_model, LoopedTransformerLM) and base_model.config.n_loops >= 2:
                     fwd_kwargs["lpt_block_mask"] = _build_lpt_flex_block_mask(
                         bsz=mb_bsz,
                         t_q=mb_len,
@@ -203,29 +211,134 @@ def eval_val_bpb(
                         device=dev,
                     )
 
-            if use_bf16:
-                with torch.amp.autocast("cuda", dtype=torch.bfloat16):
-                    logits, _ = runner(inp, **fwd_kwargs)
-            else:
-                logits, _ = runner(inp, **fwd_kwargs)
-
-            nll = F.cross_entropy(
-                logits.reshape(-1, logits.shape[-1]),
-                tgt.reshape(-1),
-                ignore_index=-100,
-                reduction="sum",
-            )
             valid_mask = tgt != -100
-            total_nll_nats += float(nll.item())
             total_valid_tokens += int(valid_mask.sum().item())
-
             tgt_cpu = tgt.cpu().tolist()
             for row in tgt_cpu:
                 valid_ids = [tid for tid in row if tid != -100 and tid != eos_token_id]
                 if valid_ids:
                     total_utf8_bytes += len(tokenizer.decode(valid_ids).encode("utf-8"))
+            batches.append({"inp": inp, "tgt": tgt, "fwd_kwargs": fwd_kwargs})
     finally:
         val_pool.load_state_dict(saved_pool_state)
+
+    return CachedValSet(
+        seq_len=seq_len,
+        batch_size=batch_size,
+        num_batches=num_batches,
+        total_valid_tokens=total_valid_tokens,
+        total_utf8_bytes=total_utf8_bytes,
+        batches=batches,
+    )
+
+
+@torch.no_grad()
+def eval_val_bpb(
+    model: nn.Module,
+    val_pool: ShardPool,
+    tokenizer: Tokenizer,
+    *,
+    seq_len: int = 2048,
+    batch_size: int = 4,
+    num_batches: int = 4,
+    device: torch.device | str = "cuda",
+    precision: str = "bf16",
+    eos_token_id: int = 2,
+    compiled_model: Any | None = None,
+    val_cache: CachedValSet | None = None,
+) -> tuple[float, float]:
+    """Evaluate (mean_ce_loss_nats, bits_per_byte) on val_pool using exact UTF-8 byte counts."""
+    base_model = unwrap_model(model)
+    was_training = base_model.training
+    base_model.eval()
+    runner = compiled_model if compiled_model is not None else model
+    use_compiled_flex = (
+        compiled_model is not None or hasattr(model, "_orig_mod")
+    ) and getattr(getattr(base_model, "config", None), "attn_backend", None) == "flex"
+
+    dev = torch.device(device)
+    use_bf16 = precision == "bf16" and dev.type == "cuda"
+    total_nll_nats = 0.0
+
+    try:
+        if val_cache is not None:
+            total_valid_tokens = val_cache.total_valid_tokens
+            total_utf8_bytes = val_cache.total_utf8_bytes
+            for item in val_cache.batches:
+                inp = item["inp"]
+                tgt = item["tgt"]
+                fwd_kwargs = item["fwd_kwargs"]
+                if use_bf16:
+                    with torch.amp.autocast("cuda", dtype=torch.bfloat16):
+                        logits, _ = runner(inp, **fwd_kwargs)
+                else:
+                    logits, _ = runner(inp, **fwd_kwargs)
+                nll = F.cross_entropy(
+                    logits.reshape(-1, logits.shape[-1]),
+                    tgt.reshape(-1),
+                    ignore_index=-100,
+                    reduction="sum",
+                )
+                total_nll_nats += float(nll.item())
+        else:
+            saved_pool_state = val_pool.state_dict()
+            val_pool.load_state_dict({"shard_idx": 0, "token_offset": 0})
+            total_valid_tokens = 0
+            total_utf8_bytes = 0
+            try:
+                for _ in range(num_batches):
+                    seqs = [val_pool.read_seq(seq_len) for _ in range(batch_size)]
+                    raw_t = torch.from_numpy(np.stack(seqs, axis=0)).to(dev)
+                    inp, tgt, doc_id, pos_id = compute_doc_pos_targets(
+                        raw_t, eos_token_id=eos_token_id
+                    )
+
+                    fwd_kwargs = {"pos_id": pos_id, "doc_id": doc_id}
+                    if use_compiled_flex:
+                        mb_bsz, mb_len = inp.shape
+                        fwd_kwargs["causal_block_mask"] = build_causal_flex_block_mask(
+                            bsz=mb_bsz,
+                            t_q=mb_len,
+                            t_k=mb_len,
+                            doc_id=doc_id,
+                            device=dev,
+                        )
+                        if (
+                            isinstance(base_model, LoopedTransformerLM)
+                            and base_model.config.n_loops >= 2
+                        ):
+                            fwd_kwargs["lpt_block_mask"] = _build_lpt_flex_block_mask(
+                                bsz=mb_bsz,
+                                t_q=mb_len,
+                                lpt_window=base_model.config.lpt_window,
+                                doc_id=doc_id,
+                                device=dev,
+                            )
+
+                    if use_bf16:
+                        with torch.amp.autocast("cuda", dtype=torch.bfloat16):
+                            logits, _ = runner(inp, **fwd_kwargs)
+                    else:
+                        logits, _ = runner(inp, **fwd_kwargs)
+
+                    nll = F.cross_entropy(
+                        logits.reshape(-1, logits.shape[-1]),
+                        tgt.reshape(-1),
+                        ignore_index=-100,
+                        reduction="sum",
+                    )
+                    valid_mask = tgt != -100
+                    total_nll_nats += float(nll.item())
+                    total_valid_tokens += int(valid_mask.sum().item())
+
+                    tgt_cpu = tgt.cpu().tolist()
+                    for row in tgt_cpu:
+                        valid_ids = [tid for tid in row if tid != -100 and tid != eos_token_id]
+                        if valid_ids:
+                            total_utf8_bytes += len(tokenizer.decode(valid_ids).encode("utf-8"))
+            finally:
+                val_pool.load_state_dict(saved_pool_state)
+    finally:
         if was_training:
             base_model.train()
 

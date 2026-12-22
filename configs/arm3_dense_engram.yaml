@@ -19,7 +19,7 @@ micro_batch_2k: 32
 micro_batch_8k: 8
 eval_every: 250
 eval_batches: 4
-ckpt_every: 1500
+ckpt_every: 3000
 pre_cooldown_step: 8106
 ema_start: 8106
 ema_every: 20

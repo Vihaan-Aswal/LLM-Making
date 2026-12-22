@@ -51,6 +51,12 @@ class JSONLLogger:
     def __init__(self, path: str | Path) -> None:
         self.path = Path(path)
         self.path.parent.mkdir(parents=True, exist_ok=True)
+        self._fp: Any | None = None
+
+    def _ensure_open(self) -> Any:
+        if self._fp is None or self._fp.closed:
+            self._fp = self.path.open("a", encoding="utf-8", buffering=1)
+        return self._fp
 
     def log(self, record: dict[str, Any]) -> None:
         payload = {k: record.get(k) for k in self.REQUIRED_KEYS}
@@ -58,11 +64,34 @@ class JSONLLogger:
             if k not in payload:
                 payload[k] = v
         line = json.dumps(payload, separators=(",", ":")) + "\n"
-        with self.path.open("a", encoding="utf-8") as f:
-            f.write(line)
-            f.flush()
+        fp = self._ensure_open()
+        fp.write(line)
+
+    def flush(self) -> None:
+        if self._fp is not None and not self._fp.closed:
+            self._fp.flush()
+
+    def close(self) -> None:
+        if self._fp is not None and not self._fp.closed:
+            self._fp.flush()
+            self._fp.close()
+        self._fp = None
+
+    def __enter__(self) -> JSONLLogger:
+        self._ensure_open()
+        return self
+
+    def __exit__(self, *_exc: object) -> None:
+        self.close()
+
+    def __del__(self) -> None:
+        try:
+            self.close()
+        except Exception:
+            pass
 
     def read_all(self) -> list[dict[str, Any]]:
+        self.flush()
         if not self.path.exists():
             return []
         return [

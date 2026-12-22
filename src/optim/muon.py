@@ -220,35 +220,29 @@ class ShapeBatchedMuon(torch.optim.Optimizer):
                     scale = 0.2 * math.sqrt(c_dim)
                     first_dtype = active_p[0].dtype
                     if all(p.dtype == first_dtype for p in active_p):
+                        p_oriented = [
+                            p.detach().transpose(-2, -1) if tr else p.detach()
+                            for p, tr in zip(active_p, active_tr, strict=True)
+                        ]
+                        p_batch = torch.stack(p_oriented, dim=0)  # [N, r, c]
                         o_batch_dt = o_batch.to(dtype=first_dtype)
-                        o_dirs = [
-                            o_batch_dt[i].transpose(-2, -1) if tr else o_batch_dt[i]
+                        if wd != 0.0:
+                            decay_keep = 1.0 - lr * wd
+                            p_batch.mul_(torch.where((o_batch_dt * p_batch) > 0, decay_keep, 1.0))
+                        p_batch.add_(o_batch_dt, alpha=-lr * scale)
+                        updated_p = [
+                            p_batch[i].transpose(-2, -1) if tr else p_batch[i]
                             for i, tr in enumerate(active_tr)
                         ]
+                        torch._foreach_copy_(active_p, updated_p)
                     else:
-                        o_dirs = [
-                            (o_batch[i].transpose(-2, -1) if tr else o_batch[i]).to(dtype=p.dtype)
-                            for i, (p, tr) in enumerate(zip(active_p, active_tr, strict=True))
-                        ]
-                    if wd != 0.0:
-                        prods = torch._foreach_mul(o_dirs, active_p)
-                        scalar_cache: dict[
-                            tuple[torch.dtype, torch.device],
-                            tuple[torch.Tensor, torch.Tensor],
-                        ] = {}
-                        decay_factors: list[torch.Tensor] = []
-                        decay_keep = 1.0 - lr * wd
-                        for pr, p in zip(prods, active_p, strict=True):
-                            key = (p.dtype, p.device)
-                            if key not in scalar_cache:
-                                scalar_cache[key] = (
-                                    torch.tensor(decay_keep, dtype=p.dtype, device=p.device),
-                                    torch.ones((), dtype=p.dtype, device=p.device),
-                                )
-                            dk_t, one_t = scalar_cache[key]
-                            decay_factors.append(torch.where(pr > 0, dk_t, one_t))
-                        torch._foreach_mul_(active_p, decay_factors)
-                    torch._foreach_add_(active_p, o_dirs, alpha=-lr * scale)
+                        for i, (p, tr) in enumerate(zip(active_p, active_tr, strict=True)):
+                            o_dir = (
+                                o_batch[i].transpose(-2, -1) if tr else o_batch[i]
+                            ).to(dtype=p.dtype)
+                            if wd != 0.0:
+                                p.mul_(torch.where((o_dir * p) > 0, 1.0 - lr * wd, 1.0))
+                            p.add_(o_dir, alpha=-lr * scale)
                 else:
                     # NorMuon [P20]: REPLACES 0.2*sqrt(max(m,n)) (never stack both!).
                     # Zero .item() syncs: keep scale_nm strictly on-device.
@@ -268,8 +262,7 @@ class ShapeBatchedMuon(torch.optim.Optimizer):
                         scale_nm = (0.2 * math.sqrt(m * n)) / o_hat_norm  # 0-D tensor on-device
                         o_dir = o_hat.to(dtype=p.dtype)
                         if wd != 0.0:
-                            mask = (o_dir * p > 0).to(dtype=p.dtype)
-                            p.mul_(1.0 - lr * wd * mask)
+                            p.mul_(torch.where((o_dir * p) > 0, 1.0 - lr * wd, 1.0))
                         p.add_(o_dir * (-lr * scale_nm).to(dtype=p.dtype))
 
         return loss

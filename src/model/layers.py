@@ -67,6 +67,13 @@ def _get_create_block_mask(device: torch.device) -> Any:
     return create_block_mask
 
 
+def _pack_block_mask(mask: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
+    """Pack boolean [B, 1, N_q, N_kv] tile mask into (num_blocks, indices) int32 tensors."""
+    num = mask.sum(dim=-1, dtype=torch.int32)
+    idx = mask.to(torch.int32).argsort(dim=-1, descending=True, stable=True).to(torch.int32)
+    return num, idx
+
+
 def build_causal_flex_block_mask(
     *,
     bsz: int,
@@ -74,9 +81,11 @@ def build_causal_flex_block_mask(
     t_k: int,
     doc_id: torch.Tensor | None,
     device: torch.device,
+    block_size: int = 128,
 ) -> Any:
-    """Build causal (and optional intra-document) FlexAttention BlockMask once per forward."""
-    cbm = _get_create_block_mask(device)
+    """Build causal (and optional intra-document) FlexAttention BlockMask in O(blocks)."""
+    from torch.nn.attention.flex_attention import BlockMask
+
     if doc_id is not None:
 
         def mask_mod(
@@ -94,8 +103,43 @@ def build_causal_flex_block_mask(
 
         bm_b = None
 
-    return cbm(
-        mask_mod, B=bm_b, H=None, Q_LEN=t_q, KV_LEN=t_k, BLOCK_SIZE=128, device=device
+    if t_q != t_k or t_q % block_size != 0:
+        cbm = _get_create_block_mask(device)
+        return cbm(
+            mask_mod, B=bm_b, H=None, Q_LEN=t_q, KV_LEN=t_k, BLOCK_SIZE=block_size, device=device
+        )
+
+    n_blk = t_q // block_size
+    blk_idx = torch.arange(n_blk, device=device)
+    q_blk = blk_idx.view(1, 1, n_blk, 1)  # [1, 1, N, 1]
+    k_blk = blk_idx.view(1, 1, 1, n_blk)  # [1, 1, 1, N]
+
+    if doc_id is not None:
+        # doc_id is monotonically non-decreasing per row, so tile endpoints fully classify tiles.
+        doc_blocks = doc_id.view(bsz, n_blk, block_size)
+        doc_min = doc_blocks[:, :, 0]  # [B, N]
+        doc_max = doc_blocks[:, :, -1]  # [B, N]
+        q_min = doc_min.view(bsz, 1, n_blk, 1)
+        q_max = doc_max.view(bsz, 1, n_blk, 1)
+        k_min = doc_min.view(bsz, 1, 1, n_blk)
+        k_max = doc_max.view(bsz, 1, 1, n_blk)
+
+        full_mask = (k_blk < q_blk) & (q_max == k_min)
+        partial_mask = (k_blk <= q_blk) & (q_min <= k_max) & (~full_mask)
+    else:
+        full_mask = (k_blk < q_blk).expand(1, 1, n_blk, n_blk)
+        partial_mask = (k_blk == q_blk).expand(1, 1, n_blk, n_blk)
+
+    kv_num, kv_idx = _pack_block_mask(partial_mask)
+    full_num, full_idx = _pack_block_mask(full_mask)
+    return BlockMask.from_kv_blocks(
+        kv_num,
+        kv_idx,
+        full_num,
+        full_idx,
+        BLOCK_SIZE=block_size,
+        mask_mod=mask_mod,
+        seq_lengths=(t_q, t_k),
     )
 
 

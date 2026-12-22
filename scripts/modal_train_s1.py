@@ -206,7 +206,8 @@ if modal is not None:
             meta = trainer.resume(latest)
             resumed_step = meta["step"]
         summary = trainer.train()
-        volume.commit()
+        if summary["step"] < cfg.total_steps:
+            volume.commit()
         return {
             "run_tag": cfg.run_tag,
             "resumed_from_step": resumed_step,

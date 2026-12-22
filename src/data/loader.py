@@ -228,6 +228,9 @@ def compute_doc_pos_targets(
     return input_ids, targets, doc_ids, pos_ids
 
 
+compute_doc_pos_targets_torch = compute_doc_pos_targets
+
+
 def build_doc_causal_mask(doc_ids: torch.Tensor) -> torch.Tensor:
     """Return [B, 1, T, T] boolean mask where True permits query i attending to key j.
 
@@ -272,10 +275,13 @@ class CurriculumDataLoader:
         config: CurriculumConfig | None = None,
         *,
         pin_memory: bool = False,
+        return_raw_u16: bool = False,
     ) -> None:
         self.shards_root = Path(shards_root)
         self.config = config or CurriculumConfig()
         self.pin_memory = bool(pin_memory)
+        self.return_raw_u16 = bool(return_raw_u16)
+        self._pinned_u16_bufs: dict[tuple[int, int], torch.Tensor] = {}
         self.step = 0
         self._rng = random.Random(self.config.seed)
 
@@ -321,8 +327,37 @@ class CurriculumDataLoader:
             raw_u16 = self.pools[pool_names[0]].read_batch_u16(batch_size, seq_len)
         else:
             raw_u16 = np.empty((batch_size, seq_len + 1), dtype=UINT16_DTYPE)
+            grouped: dict[str, list[int]] = {}
             for row_i, name in enumerate(pool_names):
-                self.pools[name].read_seq_into_u16(seq_len, raw_u16[row_i])
+                grouped.setdefault(name, []).append(row_i)
+            for name, slots in grouped.items():
+                raw_u16[slots] = self.pools[name].read_batch_u16(len(slots), seq_len)
+
+        if self.return_raw_u16:
+            src_t = torch.from_numpy(np.ascontiguousarray(raw_u16))
+            if self.pin_memory and torch.cuda.is_available():
+                key = (batch_size, seq_len)
+                buf = self._pinned_u16_bufs.get(key)
+                if buf is None:
+                    buf = torch.empty(
+                        (batch_size, seq_len + 1), dtype=torch.uint16, pin_memory=True
+                    )
+                    self._pinned_u16_bufs[key] = buf
+                buf.copy_(src_t)
+                out_raw = buf
+            else:
+                out_raw = src_t
+            batch = {
+                "step": self.step,
+                "phase": phase,
+                "raw_u16": out_raw,
+                "batch_size": batch_size,
+                "seq_len": seq_len,
+                "pool_names": pool_names,
+            }
+            self.step += 1
+            return batch
+
         raw_t = torch.from_numpy(raw_u16.astype(np.int64))
         input_ids, targets, doc_ids, pos_ids = compute_doc_pos_targets(
             raw_t, eos_token_id=self.config.eos_token_id

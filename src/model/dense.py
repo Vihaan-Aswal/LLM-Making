@@ -109,7 +109,8 @@ class DenseTransformerLM(nn.Module):
         causal_block_mask: object | None = None,
         causal_sdpa_mask: tuple[torch.Tensor | None, bool] | None = None,
         logits_to_keep: int | torch.Tensor | None = None,
-    ) -> tuple[torch.Tensor, torch.Tensor | None]:
+        return_logits: bool = True,
+    ) -> tuple[torch.Tensor | None, torch.Tensor | None]:
         if logits_to_keep is not None and targets is not None:
             raise ValueError("logits_to_keep cannot be combined with targets")
         bsz, seq_len = input_ids.shape  # [B, T]
@@ -191,6 +192,8 @@ class DenseTransformerLM(nn.Module):
                 targets.reshape(-1),
                 ignore_index=-100,
             )
+            if not return_logits:
+                return None, loss
         return logits, loss
 
     def param_count_breakdown(self) -> dict[str, int]:

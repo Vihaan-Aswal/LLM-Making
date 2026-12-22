@@ -22,7 +22,13 @@ import numpy as np
 import torch
 import torch.nn as nn
 
-from src.data.loader import CurriculumConfig, CurriculumDataLoader, ShardPool, iter_micro_batches
+from src.data.loader import (
+    CurriculumConfig,
+    CurriculumDataLoader,
+    ShardPool,
+    compute_doc_pos_targets_torch,
+    iter_micro_batches,
+)
 from src.data.tokenizer import load_tokenizer
 from src.model import (
     DenseTransformerLM,
@@ -39,7 +45,14 @@ from src.model import (
 from src.model.layers import build_causal_flex_block_mask
 from src.model.looped import _build_lpt_flex_block_mask
 from src.optim import CPUTailEMA, WSDSchedule, build_optimizer
-from src.train.checkpoint import eval_val_bpb, load_checkpoint, save_checkpoint, save_ema_export
+from src.train.checkpoint import (
+    CachedValSet,
+    build_val_cache,
+    eval_val_bpb,
+    load_checkpoint,
+    save_checkpoint,
+    save_ema_export,
+)
 from src.train.config import TrainConfig
 from src.train.logging_utils import JSONLLogger, get_git_sha
 from src.train.modal_guards import BudgetExceededError, CostWatchdog
@@ -63,8 +76,11 @@ def _foreach_l2_norm(grads: list[torch.Tensor], device: torch.device) -> torch.T
 
 
 def _compute_grad_norm_and_clip(
-    model: nn.Module, max_norm: float
-) -> tuple[float, float, float, bool]:
+    model: nn.Module,
+    max_norm: float,
+    *,
+    loss_tensor: torch.Tensor | None = None,
+) -> tuple[float, float, float, bool, float]:
     """Single-pass fused grad norm + in-place clipping with one GPU->CPU sync."""
     bb_grads: list[torch.Tensor] = []
     eng_grads: list[torch.Tensor] = []
@@ -80,24 +96,31 @@ def _compute_grad_norm_and_clip(
             bb_grads.append(p.grad)
 
     if device is None:
-        return 0.0, 0.0, 0.0, False
+        loss_val = float(loss_tensor.item()) if loss_tensor is not None else 0.0
+        return 0.0, 0.0, 0.0, False, loss_val
 
     bb_norm_t = _foreach_l2_norm(bb_grads, device)
     eng_norm_t = _foreach_l2_norm(eng_grads, device)
     total_norm_t = torch.hypot(bb_norm_t, eng_norm_t)
 
-    # Single GPU->CPU sync for all three norms.
-    total_norm, gn_bb, gn_eng = torch.stack([total_norm_t, bb_norm_t, eng_norm_t]).tolist()
+    # Single GPU->CPU sync for norms (and optional loss tensor).
+    if loss_tensor is not None:
+        total_norm, gn_bb, gn_eng, loss_val = torch.stack(
+            [total_norm_t, bb_norm_t, eng_norm_t, loss_tensor.float()]
+        ).tolist()
+    else:
+        total_norm, gn_bb, gn_eng = torch.stack([total_norm_t, bb_norm_t, eng_norm_t]).tolist()
+        loss_val = 0.0
     clipped = bool(max_norm > 0.0 and math.isfinite(total_norm) and total_norm > max_norm)
     if clipped:
         clip_coef = max_norm / (total_norm + 1e-6)
         torch._foreach_mul_(bb_grads + eng_grads, clip_coef)
-    return float(total_norm), float(gn_bb), float(gn_eng), clipped
+    return float(total_norm), float(gn_bb), float(gn_eng), clipped, float(loss_val)
 
 
 def _compute_grad_norm(model: nn.Module) -> tuple[float, float, float]:
     """Compute (total_norm, backbone_norm, engram_norm) in a single fused pass."""
-    total_norm, gn_bb, gn_eng, _clipped = _compute_grad_norm_and_clip(model, max_norm=0.0)
+    total_norm, gn_bb, gn_eng, _clipped, _loss = _compute_grad_norm_and_clip(model, max_norm=0.0)
     return total_norm, gn_bb, gn_eng
 
 
@@ -180,10 +203,15 @@ class Stage1Trainer:
             warmup_steps=config.warmup_steps,
             cooldown_start=config.cooldown_start,
         )
+        use_gpu_ema = (
+            self.device.type == "cuda"
+            and torch.cuda.get_device_properties(self.device).total_memory >= 16 * (1024**3)
+        )
         self.ema = CPUTailEMA(
             start_step=config.ema_start,
             update_every=config.ema_every,
             decay=config.ema_decay,
+            use_gpu_shadow=use_gpu_ema,
         )
         self.watchdog = TrainingWatchdog(
             grad_clip=config.grad_clip,
@@ -217,6 +245,7 @@ class Stage1Trainer:
             self.shards_root,
             self.curriculum_cfg,
             pin_memory=(self.device.type == "cuda"),
+            return_raw_u16=(self.device.type == "cuda"),
         )
 
         self.val_pool: ShardPool | None = None
@@ -224,6 +253,7 @@ class Stage1Trainer:
         if val_dir.exists():
             self.val_pool = ShardPool(val_dir)
         self.tokenizer = load_tokenizer(tokenizer_path) if tokenizer_path is not None else None
+        self._val_cache: dict[tuple[int, int, int], CachedValSet] = {}
 
         # Static-shape compiled callables (T=2048, T=8192, and eval) to avoid recompile churn.
         self._compiled_2k: Any | None = None
@@ -238,20 +268,52 @@ class Stage1Trainer:
         self.tokens_seen = 0
 
     def eval_validation(self, *, seq_len: int | None = None) -> tuple[float, float]:
-        """Run validation BPB using the compiled eval graph when use_compile=True."""
+        """Run validation BPB using the compiled eval graph and cached static val batches."""
         if self.val_pool is None or self.tokenizer is None:
             raise ValueError("eval_validation requires both val_pool and tokenizer")
         eval_len = min(self.curriculum_cfg.t_short if seq_len is None else seq_len, 2048)
+        eval_bsz = min(self.config.micro_batch_2k, 4)
+        eval_num_batches = self.config.eval_batches
+        total_seqs = eval_bsz * eval_num_batches
+        if (
+            eval_len == 2048
+            and total_seqs == 16
+            and self.config.micro_batch_2k >= 16
+            and self.val_pool.remaining_tokens() >= 16 * 2048 + 1
+        ):
+            eval_bsz = 16
+            eval_num_batches = 1
+
+        key = (eval_len, eval_bsz, eval_num_batches)
+        val_cache = self._val_cache.get(key)
+        if val_cache is None:
+            use_compiled_flex = (
+                self._compiled_eval is not None and self.config.attn_backend == "flex"
+            )
+            val_cache = build_val_cache(
+                self.model,
+                self.val_pool,
+                self.tokenizer,
+                seq_len=eval_len,
+                batch_size=eval_bsz,
+                num_batches=eval_num_batches,
+                device=self.device,
+                eos_token_id=self.curriculum_cfg.eos_token_id,
+                use_compiled_flex=use_compiled_flex,
+            )
+            self._val_cache[key] = val_cache
+
         return eval_val_bpb(
             self.model,
             self.val_pool,
             self.tokenizer,
             seq_len=eval_len,
-            batch_size=min(self.config.micro_batch_2k, 4),
-            num_batches=self.config.eval_batches,
+            batch_size=eval_bsz,
+            num_batches=eval_num_batches,
             device=self.device,
             precision=self.config.precision,
             compiled_model=self._compiled_eval,
+            val_cache=val_cache,
         )
 
     def _get_runner(self, seq_len: int) -> nn.Module:
@@ -268,7 +330,8 @@ class Stage1Trainer:
             return t.to(self.device, non_blocking=True)
         return t.to(self.device)
 
-    def _save(self, *, milestone_name: str | None = None) -> Path:
+    def _save(self, *, milestone_name: str | None = None, notify: bool = True) -> Path:
+        self.logger.flush()
         path = save_checkpoint(
             self.run_dir,
             model=self.model,
@@ -281,7 +344,7 @@ class Stage1Trainer:
             git_sha=self.git_sha,
             milestone_name=milestone_name,
         )
-        if self.on_checkpoint_saved is not None:
+        if notify and self.on_checkpoint_saved is not None:
             self.on_checkpoint_saved(path)
         return path
 
@@ -320,6 +383,20 @@ class Stage1Trainer:
             step_t0 = time.perf_counter()
             step_batch = self.loader.next_batch()
             phase = int(step_batch["phase"])
+            if "raw_u16" in step_batch:
+                raw_gpu = self._transfer(step_batch["raw_u16"])
+                inp_all, tgt_all, doc_all, pos_all = compute_doc_pos_targets_torch(
+                    raw_gpu, eos_token_id=self.curriculum_cfg.eos_token_id
+                )
+                step_batch = {
+                    "step": step_batch["step"],
+                    "phase": phase,
+                    "input_ids": inp_all,
+                    "targets": tgt_all,
+                    "doc_ids": doc_all,
+                    "pos_ids": pos_all,
+                    "pool_names": step_batch["pool_names"],
+                }
             seq_len = int(step_batch["input_ids"].shape[1])
             bsz = int(step_batch["input_ids"].shape[0])
             mb = self.config.micro_batch_2k if seq_len <= 2048 else self.config.micro_batch_8k
@@ -347,6 +424,7 @@ class Stage1Trainer:
                     "pos_id": pos_id,
                     "doc_id": doc_id,
                     "targets": tgt,
+                    "return_logits": False,
                 }
                 if self.config.use_compile and self.config.attn_backend == "flex":
                     mb_bsz, mb_len = inp.shape
@@ -380,10 +458,9 @@ class Stage1Trainer:
                 scaled_loss.backward()
                 loss_accum_t = loss_accum_t + scaled_loss.detach().float()
 
-            # Single sync per optimizer step for loss & fused single-pass grad norm/clip.
-            loss_val = float(loss_accum_t.item())
-            grad_norm, gn_bb, gn_eng, clipped = _compute_grad_norm_and_clip(
-                self.model, self.config.grad_clip
+            # Single combined GPU->CPU sync per optimizer step for loss & fused grad norms.
+            grad_norm, gn_bb, gn_eng, clipped, loss_val = _compute_grad_norm_and_clip(
+                self.model, self.config.grad_clip, loss_tensor=loss_accum_t
             )
             if math.isfinite(grad_norm) and grad_norm > max_grad_norm:
                 max_grad_norm = grad_norm
@@ -470,13 +547,21 @@ class Stage1Trainer:
                 milestone is not None
                 or (self.config.ckpt_every > 0 and self.step % self.config.ckpt_every == 0)
             )
+            is_final_step = self.step == self.config.total_steps
             if should_ckpt:
-                self._save(milestone_name=milestone)
+                self._save(milestone_name=milestone, notify=not is_final_step)
 
-        if self.step == self.config.total_steps and self.ema.shadow is not None:
-            ema_path = save_ema_export(self.run_dir, self.ema)
-            if self.on_checkpoint_saved is not None:
-                self.on_checkpoint_saved(ema_path)
+        if self.step == self.config.total_steps:
+            self.logger.flush()
+            final_notify_path: Path | None = None
+            if self.ema.shadow is not None:
+                final_notify_path = save_ema_export(self.run_dir, self.ema)
+            elif milestone_path := (self.run_dir / f"step_{self.step:06d}.pt"):
+                if milestone_path.exists():
+                    final_notify_path = milestone_path
+            if final_notify_path is not None and self.on_checkpoint_saved is not None:
+                self.on_checkpoint_saved(final_notify_path)
+        self.logger.flush()
 
         return {
             "step": self.step,
