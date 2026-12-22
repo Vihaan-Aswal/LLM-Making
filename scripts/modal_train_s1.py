@@ -208,6 +208,8 @@ if modal is not None:
         if resume_from_latest and latest.exists():
             meta = trainer.resume(latest)
             resumed_step = meta["step"]
+        elif not resume_from_latest:
+            trainer.logger.trim_after_step(0)
         summary = trainer.train()
         ema_val_loss: float | None = None
         ema_val_bpb: float | None = None

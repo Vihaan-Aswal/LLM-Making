@@ -508,3 +508,31 @@ def test_legacy_off_by_one_checkpoint_and_dirty_jsonl_resume_clean(tmp_path: Pat
     logs_b = part_b.logger.read_all()
     assert [r["step"] for r in logs_b] == [1, 2, 3, 4, 5, 6]
     assert all("abort_reason" not in r for r in logs_b)
+
+
+@pytest.mark.cpu
+def test_arm1_to_arm4_spike_config_and_no_resume_jsonl_reset(tmp_path: Path) -> None:
+    import json
+
+    from src.train.logging_utils import JSONLLogger
+
+    for fname in (
+        "arm1_dense_muon.yaml",
+        "arm2_loop_lpt.yaml",
+        "arm3_dense_engram.yaml",
+        "arm4_hero_dualspine.yaml",
+    ):
+        cfg = TrainConfig.from_yaml(REPO_ROOT / "configs" / fname)
+        assert cfg.spike_limit == 50
+        assert cfg.spike_multiplier == 10.0
+        assert cfg.max_job_usd == 10.5
+
+    # Verify JSONLLogger.trim_after_step(0) cleanly resets leftover aborted metrics.jsonl.
+    mpath = tmp_path / "metrics.jsonl"
+    with mpath.open("w", encoding="utf-8") as f:
+        f.write(json.dumps({"step": 1, "train_loss": 9.8}) + "\n")
+        f.write(json.dumps({"step": 20, "abort_reason": "spike"}) + "\n")
+    logger = JSONLLogger(mpath)
+    removed = logger.trim_after_step(0)
+    assert removed == 2
+    assert logger.read_all() == []

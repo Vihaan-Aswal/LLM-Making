@@ -26,5 +26,6 @@ ema_every: 20
 ema_decay: 0.95
 seed: 1337
 max_job_usd: 10.5
-spike_limit: 20
+spike_limit: 50
+spike_multiplier: 10.0
 lr_status: LOCKED_ADR_010
