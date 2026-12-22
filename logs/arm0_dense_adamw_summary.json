@@ -1,0 +1,25 @@
+{
+  "run_tag": "s1_arm0_dense_adamw",
+  "gpu": "H100",
+  "resumed_from_step": 9411,
+  "peak_vram_gb": 32.04,
+  "raw_val_loss": 2.864893,
+  "raw_val_bpb": 0.963808,
+  "ema_val_loss": 2.864211,
+  "ema_val_bpb": 0.963579,
+  "summary": {
+    "step": 9537,
+    "tokens_seen": 2500067328,
+    "steps_completed": 126,
+    "last_loss": 2.775836944580078,
+    "max_grad_norm": 0.202314,
+    "spike_steps": 0,
+    "last_val_loss": 2.864893074773206,
+    "last_val_bpb": 0.9638080261634451,
+    "last_val_step": 9537,
+    "elapsed_s": 181.673,
+    "config_sha": "1885ad97eafa71103bfbcdbd2a65691d5e0027c38843236bde2d3ed96e879899"
+  },
+  "jsonl_line_count": 9537,
+  "est_usd": 0.24649
+}
