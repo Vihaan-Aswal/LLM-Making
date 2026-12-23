@@ -119,7 +119,7 @@ def test_arm2_param_init_kv_and_bmm_accounting() -> None:
     arm2_yaml = TrainConfig.from_yaml(REPO_ROOT / "configs" / "arm2_loop_lpt.yaml")
     assert arm2_yaml.model == "arm2_loop_p7a"
     assert arm2_yaml.attn_backend == "flex"
-    assert arm2_yaml.lr_status == "PENDING_ADR_011"
+    assert arm2_yaml.lr_status == "LOCKED"
     for preset in ("toy_loop_p7a", "toy_loop_p7b"):
         tcfg = TrainConfig(run_tag=f"test_{preset}", model=preset, attn_backend="sdpa")
         assert isinstance(build_model_from_config(tcfg), LoopedTransformerLM)

@@ -1,5 +1,5 @@
 # Stage 1 Arm 2 — Shared-Memory Looped Core (Loop-2+4x3+2, LPT w=128, 62.14M params)
-# Optimizer & LRs locked by ADR-010; transition rule PENDING_ADR_011 (P7a-b)
+# Optimizer & LRs locked by ADR-010; transition rule locked by ADR-011 (P7a Loop-muP)
 run_tag: s1_arm2_loop_lpt
 model: arm2_loop_p7a
 optimizer: polar5
@@ -28,4 +28,4 @@ seed: 1337
 max_job_usd: 10.5
 spike_limit: 50
 spike_multiplier: 10.0
-lr_status: PENDING_ADR_011
+lr_status: LOCKED

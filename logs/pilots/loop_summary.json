@@ -1,0 +1,59 @@
+{
+  "group": "loop",
+  "n_pilots": 2,
+  "winner": "s1_pilot_p7a_loop_mup",
+  "total_est_usd": 1.23021,
+  "ranked": [
+    {
+      "run_tag": "s1_pilot_p7a_loop_mup",
+      "model": "arm2_loop_p7a",
+      "optimizer": "polar5",
+      "adamw_lr": 0.0006,
+      "muon_lr": 0.0015,
+      "total_steps": 572,
+      "tokens_seen": 149946368,
+      "last_train_loss": 3.695730686187744,
+      "max_grad_norm": 6.002911,
+      "spike_steps": 0,
+      "val_loss": 3.578168,
+      "val_bpb": 1.199715,
+      "tok_per_s": 314935.1,
+      "elapsed_s": 476.118,
+      "est_usd": 0.6263,
+      "skipped": false,
+      "recursion_rms": [
+        1.28436,
+        1.9534,
+        2.74198
+      ],
+      "c1_grad_norm_loops_2_3": 0.00238773235758387,
+      "c1_grad_finite_nonzero": true
+    },
+    {
+      "run_tag": "s1_pilot_p7b_loop_nrec",
+      "model": "arm2_loop_p7b",
+      "optimizer": "polar5",
+      "adamw_lr": 0.0006,
+      "muon_lr": 0.0015,
+      "total_steps": 572,
+      "tokens_seen": 149946368,
+      "last_train_loss": 3.7027838230133057,
+      "max_grad_norm": 7.584531,
+      "spike_steps": 0,
+      "val_loss": 3.580269,
+      "val_bpb": 1.200419,
+      "tok_per_s": 326612.3,
+      "elapsed_s": 459.096,
+      "est_usd": 0.60391,
+      "skipped": false,
+      "recursion_rms": [
+        11.05663,
+        3.07265,
+        2.56664
+      ],
+      "c1_grad_norm_loops_2_3": 0.004118657570950589,
+      "c1_grad_finite_nonzero": true
+    }
+  ],
+  "markdown_table": "# Pilot Summary: `loop`\n\n| Rank | Run Tag | Model | Opt | AdamW LR | Muon LR | Val BPB | Val Loss | Est USD |\n| :---: | :--- | :--- | :--- | :---: | :---: | :---: | :---: | :---: |\n| 1 | `s1_pilot_p7a_loop_mup` | `arm2_loop_p7a` | `polar5` | 6.00e-04 | 1.50e-03 | 1.19972 | 3.57817 | $0.6263 |\n| 2 | `s1_pilot_p7b_loop_nrec` | `arm2_loop_p7b` | `polar5` | 6.00e-04 | 1.50e-03 | 1.20042 | 3.58027 | $0.6039 |\n"
+}

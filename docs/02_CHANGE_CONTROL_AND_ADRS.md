@@ -176,12 +176,21 @@ Monthly literature sweeps (`research/prompts/01_MONTHLY_DELTA_RESEARCH.md` → `
 ### ADR-010 — Stage 1 Optimizer & Learning-Rate Lock (Tuned `AdamW` vs. Split-`Muon + Polar5` vs. `NorMuon + NS5`)
 - **Status:** LOCKED
 - **Date:** 2026-12-22
-- **Decision:** Lock Stage 1 primary optimizer for Arms 1–4 to **`polar5` (Shape-Batched Split-`Muon + Polar5 + CWD`, `0.2 * sqrt(max(m, n))`)** with **`muon_lr = 1.5e-3`** and **`adamw_lr = 6.0e-4`** (used for `wte` `WD=0`, 1D norms `WD=0.1`, `Engram Conv1D` `WD=0`, and `Engram` table at `5× = 3.0e-3` `WD=0`). Lock Arm 0 baseline to **`adamw`** with **`adamw_lr = 6.0e-4`**. (`arm2`/`arm4` looped transition rules remain `PENDING_ADR_011`.)
+- **Decision:** Lock Stage 1 primary optimizer for Arms 1–4 to **`polar5` (Shape-Batched Split-`Muon + Polar5 + CWD`, `0.2 * sqrt(max(m, n))`)** with **`muon_lr = 1.5e-3`** and **`adamw_lr = 6.0e-4`** (used for `wte` `WD=0`, 1D norms `WD=0.1`, `Engram Conv1D` `WD=0`, and `Engram` table at `5× = 3.0e-3` `WD=0`). Lock Arm 0 baseline to **`adamw`** with **`adamw_lr = 6.0e-4`**. (`arm2`/`arm4` looped transition rules subsequently locked by `ADR-011`.)
 - **Concrete Evidence:** 13 controlled `150M`-tok (`572`-step, `T=2048`, `FlexAttention`, `H100 80GB`) Gate-1 pilots (apps `ap-VXq6tyVNqTCyUIAdqrn7NZ`, `ap-88aCKqFffV99Ni29uyVglt`, `ap-JGbBtP3MkoyWEvyW0afTmT`, `ap-GwVTQo4YvfbG6Ka4ddiCOX`, `ap-h9t00fKlqSmUJuwUuFJ1ig`; `logs/pilots/*_summary.json`):
   - **Tuned `AdamW` (6-point interior bowl, `1.5e-4..6.0e-3`):** Winner `p1_adamw_6e4` (**`adamw_lr=6.0e-4`**, `val_bpb=1.313316`, `val_loss=3.916986`, `train_loss=4.047804`, `max_gn=8.46`, `3` spikes).
   - **Split-`Muon + Polar5 + CWD` (6-point interior bowl @ `adamw_lr=6.0e-4`, `3.75e-4..1.2e-2`):** Winner `p5a_muon_1p5e3` (**`muon_lr=1.5e-3`**, **`val_bpb=1.180360`**, `Δ=-0.132956` vs AdamW, `val_loss=3.520442`, `train_loss=3.636350`, `max_gn=8.43`, `20` benign init/warmup spikes).
   - **`NorMuon + NS5 + CWD` (`p6_normuon_ns5` @ `6.0e-4 / 1.5e-3`):** `val_bpb=1.182876` (`Δ=-0.130440` vs AdamW, **`+0.002516` worse than `Polar5`** — outside the `< 0.002` tie-break threshold), `val_loss=3.527946`, `train_loss=3.645753`, `max_gn=11.84`, `16` spikes, `380.6K tok/s`.
 - **Files Updated:** `docs/02_CHANGE_CONTROL_AND_ADRS.md`, `docs/CLOUD_QUEUE.md`, `configs/arm0_dense_adamw.yaml`, `configs/arm1_dense_muon.yaml`, `configs/arm2_loop_lpt.yaml`, `configs/arm3_dense_engram.yaml`, `configs/arm4_hero_dualspine.yaml`, `tests/test_trainer_m03.py`.
+
+### ADR-011 — Stage 1 Looped Core Transition Rule Lock (`Loop-μP` vs. `N_rec`)
+- **Status:** LOCKED
+- **Date:** 2026-12-23
+- **Decision:** Lock Stage 1 looped core transition rule for **`Arm 2` (`arm2_loop_p7a`)** and **`Arm 4 Hero` (`arm4_hero_p7a`)** to **`P7a` `Loop-μP`** (`c_branch = 1/3`, `L_unique = 8` residual init, zero extra inter-loop `RMSNorm`, foldable into `w_o`/`w_down` via `fold_loop_mup_weights()` for zero extra inference FLOPs/params). Retain `polar5` (`muon_lr = 1.5e-3`, `adamw_lr = 6.0e-4`) from `ADR-010`.
+- **Concrete Evidence:** Controlled `150M`-tok (`572`-step, `T=2048`, `FlexAttention`, `H100 80GB`, `ap-o02txfkO06aVIilQ5fpYtw`, `16m1s`, est. `$1.2302`, `logs/pilots/loop_summary.json`):
+  - **`P7a` (`s1_pilot_p7a_loop_mup`, `62,142,208` params):** **`val_bpb=1.199715`** (`Δ=-0.000704` vs `P7b`, `Δ=+0.019355` vs Dense `P5a` `1.180360`), **`val_loss=3.578168`**, **`train_loss=3.695731`**, **`max_grad_norm=6.002911`** (`0` spikes), **`recursion_rms=[1.28436, 1.95340, 2.74198]`** (smooth `O(1)` growth), `c1_grad_norm_loops_2_3=0.002388` (finite & non-zero), `314.9K tok/s` (incl. cold compile), `$0.6263`.
+  - **`P7b` (`s1_pilot_p7b_loop_nrec`, `62,142,976` params):** `val_bpb=1.200419`, `val_loss=3.580269`, `train_loss=3.702784`, `max_grad_norm=7.584531` (`0` spikes), `recursion_rms=[11.05663, 3.07265, 2.56664]`, `c1_grad_norm_loops_2_3=0.004119` (finite & non-zero), `326.6K tok/s`, `$0.6039`.
+- **Files Updated:** `docs/02_CHANGE_CONTROL_AND_ADRS.md`, `docs/CLOUD_QUEUE.md`, `configs/arm2_loop_lpt.yaml`, `configs/arm4_hero_dualspine.yaml`.
 
 ### ADR-012a — Stage 1 Annealing Slice Verbatim License Lock
 - **Status:** LOCKED
@@ -202,7 +211,7 @@ Monthly literature sweeps (`research/prompts/01_MONTHLY_DELTA_RESEARCH.md` → `
 | ID | Gate Milestone | Exact Empirical / Legal Decision Locked Upon Completion |
 | :--- | :---: | :--- |
 | **`ADR-010`** | `M07` (`13` pilots: `6` AdamW + `6` Polar5 + `1` NorMuon) | **LOCKED (2026-12-22):** `adamw_lr = 6.0e-4` (`1.313316`), `muon_lr = 1.5e-3`, winner **`polar5`** (`1.180360` vs `NorMuon 1.182876`, `-0.002516` BPB). |
-| **`ADR-011`** | `M09` (lean `P7a–b`) | Winning looped core transition (`P7a` `Loop-μP c_branch=1/3`, `L_unique=8` init vs. `P7b` `N_rec` `RMSNorm`, `c_branch=1.0`) verified `O(1)` norm under Muon. (`P7c`/`P7d` CUT per ADR-016.) |
+| **`ADR-011`** | `M09` (lean `P7a–b`) | **LOCKED (2026-12-23):** **`P7a` `Loop-μP`** (`c_branch=1/3`, `L_unique=8` init, `val_bpb=1.199715` vs `P7b` `N_rec` `1.200419`, `max_gn=6.00` vs `7.58`, `0` spikes, smooth `O(1)` `recursion_rms=[1.28, 1.95, 2.74]`). (`P7c`/`P7d` CUT per ADR-016.) |
 | **`ADR-012`** | `M15` | Formal Stage 1→2 Coding/Terminal domain & bonus-arm verdict (Stage 1 annealing slice licenses already locked by **`ADR-012a`**). |
 | **`ADR-013`** | `M16` | Verbatim LICENSE sign-off (Apache-2.0 on `github.com/OpenBMB/MiniCPM`) + Stage 2 start (`MiniCPM5-2B-SFT`/`Midtrain` per ADR-020; `MiniCPM5-2B` as north-star baseline) & `llama.cpp`-first `sm_75` serving (`--min-p 0.0`, `MiniCPM5-2B-DSpark` benchmark per ADR-021; `EXL3` CUT). |
 
