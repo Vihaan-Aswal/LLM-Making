@@ -78,10 +78,39 @@ Single source of truth for the complete **Stage 1 push-button launch sequence** 
   - `uv run modal volume ls tiny-llm-lab-data /inductor_cache`
 
 - [ ] **7. Local `$0` Post-Training Evaluation & Release (`M12`–`M15`):**
-  - `M12`: `scripts/audit_quant_m12.py` on trained Arms `0, 2, 4` (`RTN` vs `1-Step GPTQ` vs `Trajectory-GPTQ` + `[P38]` Settling Audit `t=1..6`, zero `Marlin`).
-  - `M13`: `scripts/eval_stage1.py` (`eval/pins.yaml`) on raw step-`9,537` vs `ema_final.pt` across Arms `0..4`, incl. `2K–8K` Needle Recall, Factual-vs-Manipulation, and `$0` `α_t = 0` Engram-unplug ablation.
-  - `M14`: `scripts/profile_sm75.py --all-arms --cooldown-s 10` on final trained checkpoints (baseline `arch_profile_untrained_init` saved in `logs/stage1_sm75_profile.json`).
+  - `M12` (`Arm 0` vs `Arm 1` done; `Arm 2/4` pending Month 2): `logs/eval/m12_arm0_vs_arm1_quant.json` (`lambada_openai` `32×512` calib + disjoint `32×512` eval, `61,420 B`).
+  - `M13` (`Arm 0` vs `Arm 1` done; `Arm 2..4` pending Month 2): `logs/eval/m13_arm0_vs_arm1_eval.json` (`eval/pins.yaml`, `needle_n=200/len`, Factual-vs-Manipulation, 3 greedy completions).
+  - `M14` (`Arm 0` vs `Arm 1` done; `Arm 2..4` pending Month 2): `logs/eval/m14_arm0_vs_arm1_sm75.json` (`cooldown_s=10.0`, `peak_smi=1,565.0 MiB <= 3.5 GiB`, `throttled=False`).
   - `M15`: Stage 1 report, Hugging Face Apache-2.0 weights, `v1.0-stage1` tag, `ADR-012`.
+
+---
+
+## Local `$0` Evaluation Wave: `Arm 0` (`AdamW`) vs. `Arm 1` (`Polar5 Muon`)
+
+*(Both `426.16 MiB` `ema_final.pt` checkpoints downloaded via read-only `modal volume get`; `modal billing summary`: `Metered Cost: 26.57`, `Network Egress: 0.00`, `Billed Cost: $0.00`. Evaluated on local `GTX 1650 Ti sm_75`, `FP32`, `attn_backend="sdpa"`, `lm-eval==0.4.13`, seeds `[0, 1234, 1234, 1234]`.)*
+
+| Suite / Metric | `Arm 0` (`AdamW`) | `Arm 1` (`Polar5 Muon`) | `Δ (Arm 1 − Arm 0)` |
+| :--- | :---: | :---: | :---: |
+| **Held-out `val_bpb` (H100 `ema_final`)** | `0.963579` | **`0.940578`** | **`-0.023001`** |
+| **M13 `lambada_openai` PPL / acc** | `92.51` / `0.2540` | **`64.27` / `0.2808`** | **`-28.24` / `+0.0268`** |
+| **M13 `lambada_standard` PPL / acc** | `374.97` / `0.1847` | **`304.63` / `0.1910`** | **`-70.34` / `+0.0062`** |
+| **M13 `hellaswag` `acc` / `acc_norm`** | `0.2828` / `0.3029` | **`0.2883` / `0.3181`** | **`+0.0055` / `+0.0151`** |
+| **M13 Needle `512..8192` (`dist>128`, `n=1000`) EM / lp** | `0.9930` / `-0.6810` | **`1.0000` / `-0.5960`** | **`+0.0070` / `+0.0850`** |
+| **M13 Factual (`n=100`) EM / lp** | **`0.4100` / `-2.9188`** | `0.3700` / `-3.1311` | `-0.0400` / `-0.2123` |
+| **M13 Manip mean (`3×100`) EM / lp** | `0.0267` / `-8.8760` | **`0.0900` / `-8.7766`** | **`+0.0633` / `+0.0995`** |
+| *M13 Appendix `piqa` `acc_norm` (`adj`)* | `0.5898` (`0.1795`) | **`0.6197` (`0.2394`)** | **`+0.0299` (`+0.0598`)** |
+| *M13 Appendix `sciq` `acc` (`adj`)* | `0.7620` (`0.6827`) | **`0.7830` (`0.7107`)** | **`+0.0210` (`+0.0280`)** |
+| *M13 Appendix `arc_easy` `acc` (`adj`)* | `0.4815` (`0.3086`) | **`0.4987` (`0.3317`)** | **`+0.0173` (`+0.0230`)** |
+| *M13 Appendix `openbookqa` `acc_norm` (`adj`)* | `0.2900` (`0.0533`) | **`0.3140` (`0.0853`)** | **`+0.0240` (`+0.0320`)** |
+| *M13 Appendix `arc_challenge` `acc_norm` (`adj`)* | `0.2500` (`0.0000`) | **`0.2526` (`0.0034`)** | **`+0.0026` (`+0.0034`)** |
+| *M13 Appendix `winogrande` `acc` (`adj`)* | **`0.5399` (`0.0797`)** | `0.4996` (`0.0000`) | `-0.0403` (`-0.0797`) |
+| *M13 Appendix `boolq` `acc` (`adj`)* | **`0.6196` (`0.2391`)** | `0.6064` (`0.2128`) | `-0.0132` (`-0.0263`) |
+| **M12 `lambada_openai` FP32 CE / BPB** | `3.8343` / `1.4585` | **`3.7876` / `1.4407`** | **`-0.0467` / `-0.0178`** |
+| **M12 `INT4 g128 RTN` `Δ CE` / `Δ BPB`** | `+0.0439` / `+0.0167` | `+0.0855` / `+0.0325` | `+0.0416` / `+0.0158` |
+| **M12 `INT4 g128 GPTQ-1step` `Δ CE` / `Δ BPB`** | `+0.0148` / `+0.0056` | `+0.0151` / `+0.0057` | `+0.0003` / `+0.0001` |
+| **M14 `sm_75` `fp32` TTFT / dec / vpeak** | `130.9ms` / `26.92 tok/s` / `819 MiB` | `128.8ms` / `28.51 tok/s` / `797 MiB` | `-2.1ms` / `+1.59 tok/s` / `-22 MiB` |
+| **M14 `sm_75` `bf16` TTFT / dec / vpeak** | `211.2ms` / `19.25 tok/s` / `573 MiB` | `185.5ms` / `19.48 tok/s` / `571 MiB` | `-25.7ms` / `+0.23 tok/s` / `-2 MiB` |
+| **M14 `sm_75` `triton_w4` TTFT / dec / vpeak** | `299.8ms` / `21.44 tok/s` / `1565 MiB` | `237.4ms` / `22.45 tok/s` / `1309 MiB` | `-62.4ms` / `+1.01 tok/s` / `-256 MiB` |
 
 ---
 

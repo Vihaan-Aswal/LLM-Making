@@ -1,0 +1,168 @@
+{
+  "arm_label": "arm0_dense_adamw",
+  "checkpoint": "artifacts/checkpoints/arm0_ema_final.pt",
+  "model_preset": "arm0_dense",
+  "device": "NVIDIA GeForce GTX 1650 Ti",
+  "precision": "fp32",
+  "lm_eval_version": "0.4.13",
+  "tokenizer_sha256": "fe283e53ee35e6daad4e23d01d4fb0304ac3720aa7cfeaab4b8421ffb05c58fd",
+  "seeds": [
+    0,
+    1234,
+    1234,
+    1234
+  ],
+  "lm_eval_elapsed_s": 1680.84,
+  "lm_eval": {
+    "primary": {
+      "lambada_openai": {
+        "name": "lambada_openai",
+        "sample_len": 5153.0,
+        "perplexity,none": 92.512649,
+        "acc,none": 0.254027
+      },
+      "lambada_standard": {
+        "name": "lambada_standard",
+        "sample_len": 5153.0,
+        "perplexity,none": 374.973522,
+        "acc,none": 0.184747
+      },
+      "hellaswag": {
+        "name": "hellaswag",
+        "sample_len": 10042.0,
+        "acc,none": 0.282812,
+        "acc_norm,none": 0.302928
+      }
+    },
+    "appendix_mc": {
+      "openbookqa": {
+        "chance": 0.25,
+        "acc": 0.164,
+        "acc_adj": 0.0,
+        "acc_norm": 0.29,
+        "acc_norm_adj": 0.053333
+      },
+      "winogrande": {
+        "chance": 0.5,
+        "acc": 0.539858,
+        "acc_adj": 0.079716
+      },
+      "piqa": {
+        "chance": 0.5,
+        "acc": 0.606094,
+        "acc_adj": 0.212187,
+        "acc_norm": 0.589771,
+        "acc_norm_adj": 0.179543
+      },
+      "arc_challenge": {
+        "chance": 0.25,
+        "acc": 0.198805,
+        "acc_adj": 0.0,
+        "acc_norm": 0.25,
+        "acc_norm_adj": 0.0
+      },
+      "arc_easy": {
+        "chance": 0.25,
+        "acc": 0.481481,
+        "acc_adj": 0.308642,
+        "acc_norm": 0.427609,
+        "acc_norm_adj": 0.236813
+      },
+      "sciq": {
+        "chance": 0.25,
+        "acc": 0.762,
+        "acc_adj": 0.682667,
+        "acc_norm": 0.675,
+        "acc_norm_adj": 0.566667
+      },
+      "boolq": {
+        "chance": 0.5,
+        "acc": 0.619572,
+        "acc_adj": 0.239144
+      }
+    }
+  },
+  "needle": {
+    "by_length": {
+      "512": {
+        "n_prompts": 200,
+        "mean_logprob": -0.52834,
+        "exact_match": 1.0,
+        "mean_distance_tokens": 329.1
+      },
+      "1024": {
+        "n_prompts": 200,
+        "mean_logprob": -0.87576,
+        "exact_match": 1.0,
+        "mean_distance_tokens": 597.8
+      },
+      "2048": {
+        "n_prompts": 200,
+        "mean_logprob": -0.83759,
+        "exact_match": 0.99,
+        "mean_distance_tokens": 1135.4
+      },
+      "4096": {
+        "n_prompts": 200,
+        "mean_logprob": -0.68985,
+        "exact_match": 0.99,
+        "mean_distance_tokens": 2210.7
+      },
+      "8192": {
+        "n_prompts": 200,
+        "mean_logprob": -0.47348,
+        "exact_match": 0.985,
+        "mean_distance_tokens": 4361.1
+      }
+    },
+    "overall_mean_logprob": -0.681,
+    "overall_exact_match": 0.993,
+    "dist_gt_128_mean_logprob": -0.681,
+    "dist_gt_128_exact_match": 0.993,
+    "n_dist_gt_128": 1000
+  },
+  "needle_elapsed_s": 1370.04,
+  "factual_vs_manipulation": {
+    "factual": {
+      "n_prompts": 100,
+      "mean_logprob": -2.91883,
+      "greedy_exact_match": 0.41
+    },
+    "manipulation_by_task": {
+      "string_reversal": {
+        "n_prompts": 100,
+        "mean_logprob": -17.95112,
+        "greedy_exact_match": 0.0
+      },
+      "mod_arith": {
+        "n_prompts": 100,
+        "mean_logprob": -4.09451,
+        "greedy_exact_match": 0.07
+      },
+      "bracket_match": {
+        "n_prompts": 100,
+        "mean_logprob": -4.58237,
+        "greedy_exact_match": 0.01
+      }
+    },
+    "manipulation_mean_logprob": -8.876,
+    "manipulation_mean_exact_match": 0.02667
+  },
+  "engram_unplug_ablation": null,
+  "completions": {
+    "encyclopedic": {
+      "prompt": "Photosynthesis is the biological process by which plants",
+      "completion": " convert sunlight into energy. It is the process by which plants convert sunlight into energy. The process is called photosynthesis. It is the process by which plants convert sunlight into energy. The process is called photosynthesis.\nThe process of photosynthesis is called photosynthesis. It is the process by which plants convert sunlight into energy. The process is called photosynthesis. It is the process by which plants convert"
+    },
+    "factual_reasoning": {
+      "prompt": "The capital of France is Paris, and the capital of Japan is",
+      "completion": " Tokyo. The capital of Japan is the capital of the United States, and the capital of the United Kingdom is the capital of the United States. The capital of Japan is the capital of the United States, and the capital of the United Kingdom is the capital of the United States.\nThe capital of Japan is the capital of the United States, and the capital of the United States is the capital of the"
+    },
+    "python_code": {
+      "prompt": "def fibonacci(n: int) -> int:\n    \"\"\"Return the n-th Fibonacci number.\"\"\"\n    if n <= 1:\n        return n\n",
+      "completion": "    return n\n\n##### Example 1\n\n##### Example 2\n\n##### Example 3\n\n##### Example 4\n\n##### Example 5\n\n##### Example 6\n\n##### Example 7\n\n###"
+    }
+  },
+  "elapsed_s": 3066.5,
+  "peak_vram_mib": 862.94
+}

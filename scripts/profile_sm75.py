@@ -386,6 +386,115 @@ def update_engram_rows(
     return report
 
 
+def _load_checkpoint_into_model(
+    model: torch.nn.Module, ckpt_path: str | Path
+) -> torch.nn.Module:
+    raw = torch.load(Path(ckpt_path), map_location="cpu", weights_only=False)
+    sd = raw["ema_weights"] if isinstance(raw, dict) and "ema_weights" in raw else (
+        raw["model"] if isinstance(raw, dict) and "model" in raw else raw
+    )
+    missing, unexpected = model.load_state_dict(sd, strict=True)
+    if missing or unexpected:
+        raise RuntimeError(f"Checkpoint mismatch: missing={missing}, unexpected={unexpected}")
+    return model
+
+
+def run_checkpoint_profile(
+    *,
+    specs: list[tuple[str, str]],
+    out_path: str | Path,
+    cooldown_s: float,
+    max_start_temp_c: float | None,
+) -> dict[str, Any]:
+    if not torch.cuda.is_available():
+        raise SystemExit("CUDA unavailable — run on GTX 1650 Ti.")
+
+    t0 = time.perf_counter()
+    kv_lens = (512, 2048, 4096, 8192)
+    entries: list[dict[str, Any]] = []
+
+    for arm_label, ckpt_path in specs:
+        def _builder(p: str = ckpt_path) -> torch.nn.Module:
+            m = DenseTransformerLM(arm0_dense_config(attn_backend="sdpa"))
+            return _load_checkpoint_into_model(m, p)
+
+        entries.append(
+            _profile_arm_mode(
+                arm_label,
+                _builder,
+                dtype_label="fp32",
+                dtype=torch.float32,
+                quant_w4=False,
+                engram_backend=None,
+                overlap_stream=False,
+                kv_lengths=kv_lens,
+                prompt_len=512,
+                decode_len=256,
+                chunk_size=256,
+                cooldown_s=cooldown_s,
+                max_start_temp_c=max_start_temp_c,
+            )
+        )
+        entries.append(
+            _profile_arm_mode(
+                arm_label,
+                _builder,
+                dtype_label="bf16",
+                dtype=torch.bfloat16,
+                quant_w4=False,
+                engram_backend=None,
+                overlap_stream=False,
+                kv_lengths=kv_lens,
+                prompt_len=512,
+                decode_len=256,
+                chunk_size=256,
+                cooldown_s=cooldown_s,
+                max_start_temp_c=max_start_temp_c,
+            )
+        )
+        entries.append(
+            _profile_arm_mode(
+                arm_label,
+                _builder,
+                dtype_label="triton_w4",
+                dtype=torch.float32,
+                quant_w4=True,
+                engram_backend=None,
+                overlap_stream=False,
+                kv_lengths=None,
+                prompt_len=512,
+                decode_len=256,
+                chunk_size=256,
+                cooldown_s=cooldown_s,
+                max_start_temp_c=max_start_temp_c,
+            )
+        )
+
+    peak_smi = max((e["throughput"]["nvidia_smi_used_mib"] or 0.0) for e in entries)
+    any_throttle = any(e["throughput"]["throttling_suspected"] for e in entries)
+    report: dict[str, Any] = {
+        "weights_status": "trained_ema_final",
+        "batch_size": 1,
+        "device": torch.cuda.get_device_name(0),
+        "elapsed_s": round(time.perf_counter() - t0, 2),
+        "cooldown_s": cooldown_s,
+        "max_start_temp_c": max_start_temp_c,
+        "peak_nvidia_smi_used_mib": peak_smi,
+        "within_3_5_gib_ceiling": peak_smi <= 3.5 * 1024,
+        "any_throttling_suspected": any_throttle,
+        "initial_telemetry": (t := query_gpu_telemetry()) and t.to_dict(),
+        "entries": entries,
+    }
+    p = Path(out_path)
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+    print(
+        f"\nSaved {p} | peak_smi={peak_smi:.1f} MiB | "
+        f"<=3.5GiB={report['within_3_5_gib_ceiling']} | throttled={any_throttle}"
+    )
+    return report
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Live GTX 1650 Ti 4-Axis Profiler (M14)")
     parser.add_argument("--all-arms", action="store_true", help="Profile all Stage 1 arms 0..4")
@@ -395,6 +504,12 @@ def main() -> None:
         action="store_true",
         help="Re-run ONLY Arm 3 & Arm 4 FP32 Engram offload rows and patch output JSON",
     )
+    parser.add_argument(
+        "--checkpoint",
+        action="append",
+        default=[],
+        help="Checkpoint spec as LABEL=PATH (repeatable) for trained EMA profiling",
+    )
     parser.add_argument("--cooldown-s", type=float, default=10.0)
     parser.add_argument("--max-start-temp-c", type=float, default=72.0)
     parser.add_argument(
@@ -402,6 +517,20 @@ def main() -> None:
     )
     args = parser.parse_args()
 
+    if args.checkpoint:
+        specs: list[tuple[str, str]] = []
+        for item in args.checkpoint:
+            if "=" not in item:
+                raise SystemExit(f"Expected --checkpoint LABEL=PATH, got {item!r}")
+            lbl, path = item.split("=", 1)
+            specs.append((lbl.strip(), path.strip()))
+        run_checkpoint_profile(
+            specs=specs,
+            out_path=args.output,
+            cooldown_s=args.cooldown_s,
+            max_start_temp_c=args.max_start_temp_c,
+        )
+        return
     if args.toy_smoke:
         run_toy_smoke(args.output)
         return
@@ -419,7 +548,7 @@ def main() -> None:
             max_start_temp_c=args.max_start_temp_c,
         )
         return
-    raise SystemExit("Pass --all-arms, --toy-smoke, or --update-engram-rows.")
+    raise SystemExit("Pass --checkpoint, --all-arms, --toy-smoke, or --update-engram-rows.")
 
 
 if __name__ == "__main__":

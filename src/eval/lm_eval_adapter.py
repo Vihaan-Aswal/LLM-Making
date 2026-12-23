@@ -212,10 +212,20 @@ class TinyLLMLM(LM):
             ctx, cont = req.args
             prepared.append(self._prepare_pair(str(ctx), str(cont)))
 
-        out: list[tuple[float, bool]] = []
-        for start in range(0, len(prepared), self.batch_size):
-            batch = prepared[start : start + self.batch_size]
-            out.extend(self._score_batch(batch))
+        if len(prepared) <= self.batch_size:
+            return self._score_batch(prepared) if prepared else []
+
+        # Sort by sequence length to minimize <|pad|> waste inside each batch, then restore order.
+        order = sorted(
+            range(len(prepared)), key=lambda i: len(prepared[i][0]) + len(prepared[i][1])
+        )
+        out: list[tuple[float, bool]] = [(0.0, False)] * len(prepared)
+        for start in range(0, len(order), self.batch_size):
+            idxs = order[start : start + self.batch_size]
+            batch = [prepared[i] for i in idxs]
+            res = self._score_batch(batch)
+            for idx, item in zip(idxs, res, strict=True):
+                out[idx] = item
         return out
 
     @torch.no_grad()
