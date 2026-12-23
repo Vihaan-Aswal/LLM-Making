@@ -359,3 +359,115 @@ def test_toy_12m_muon_polar5_and_normuon_sm75() -> None:
         f"| step20={nm_losses[-1]:.4f}"
     )
     assert nm_losses[-1] < nm_losses[0]
+
+
+@pytest.mark.cpu
+@pytest.mark.parametrize("variant", ("polar5", "normuon_ns5"))
+def test_shape_batched_muon_refactored_parity_and_resume(variant: str) -> None:
+    """Verify refactored ShapeBatchedMuon matches pre-refactor math & R_D=0 resume."""
+    from src.optim.muon import ns5_bmm
+
+    torch.manual_seed(42)
+    # 3 canonical buckets matching arm0_dense orientation (incl. transposed m > n W_gate/W_up).
+    specs = [
+        (32, 64),
+        (64, 32),  # transposed bucket (32, 64)
+        (64, 64),
+        (64, 64),
+        (128, 64),  # transposed W_gate/W_up
+        (128, 64),
+        (64, 128),  # W_down
+    ]
+    lr, wd, beta, nm_beta = 0.0015, 0.1, 0.95, 0.95
+    params_got = [nn.Parameter(torch.randn(s, dtype=torch.float32) * 0.02) for s in specs]
+    params_ref = [p.detach().clone() for p in params_got]
+    buf_ref = [torch.zeros_like(p) for p in params_ref]
+    vrow_ref = [torch.zeros((p.shape[0], 1), dtype=torch.float32) for p in params_ref]
+
+    opt = ShapeBatchedMuon(
+        [{"params": params_got, "lr": lr, "weight_decay": wd}],
+        lr=lr,
+        momentum=beta,
+        weight_decay=wd,
+        variant=variant,  # type: ignore[arg-type]
+        normuon_beta=nm_beta,
+    )
+    assert opt.bmm_group_summary() == [(2, 32, 64), (2, 64, 64), (3, 64, 128)]
+
+    id_to_idx = {id(p): i for i, p in enumerate(params_got)}
+    bmm_ref = polar5_bmm if variant == "polar5" else ns5_bmm
+    saved_state = None
+    saved_params = None
+    step2_grads = None
+
+    for step in range(3):
+        grads = [torch.randn_like(p) * 0.05 for p in params_got]
+        if step == 2:
+            step2_grads = [g.clone() for g in grads]
+        for p, g in zip(params_got, grads, strict=True):
+            p.grad = g.clone()
+        opt.step()
+
+        # Independent reference matching batched canonical-shape orthogonalization + CWD.
+        with torch.no_grad():
+            for entry in opt._bmm_groups[0]:
+                idxs = [id_to_idx[id(p)] for p in entry["params"]]
+                trs = entry["transposes"]
+                u_list = []
+                for idx, tr in zip(idxs, trs, strict=True):
+                    g = grads[idx]
+                    buf_ref[idx].mul_(beta).add_(g)
+                    u_in = g + beta * buf_ref[idx]
+                    u_list.append(u_in.transpose(-2, -1) if tr else u_in)
+                o_batch = bmm_ref(torch.stack(u_list, dim=0), compute_dtype=torch.bfloat16)
+                for local_i, (idx, tr) in enumerate(zip(idxs, trs, strict=True)):
+                    pr = params_ref[idx]
+                    o_raw = o_batch[local_i].transpose(-2, -1) if tr else o_batch[local_i]
+                    if variant == "polar5":
+                        scale = 0.2 * math.sqrt(max(pr.shape))
+                        o_dir = o_raw.to(dtype=pr.dtype)
+                        pr.mul_(torch.where((o_dir * pr) > 0, 1.0 - lr * wd, 1.0))
+                        pr.add_(o_dir, alpha=-lr * scale)
+                    else:
+                        m, n = pr.shape
+                        o_f32 = o_raw.float()
+                        vrow_ref[idx].mul_(nm_beta).add_(
+                            o_f32.pow(2).mean(dim=-1, keepdim=True), alpha=1.0 - nm_beta
+                        )
+                        o_hat = o_f32 / torch.sqrt(vrow_ref[idx] + 1e-10)
+                        scale_nm = (0.2 * math.sqrt(m * n)) / (o_hat.norm() + 1e-10)
+                        o_dir = o_hat.to(dtype=pr.dtype)
+                        pr.mul_(torch.where((o_dir * pr) > 0, 1.0 - lr * wd, 1.0))
+                        pr.add_(o_dir * (-lr * scale_nm).to(dtype=pr.dtype))
+
+        max_diff = max(
+            float((pg.detach() - pr).abs().max().item())
+            for pg, pr in zip(params_got, params_ref, strict=True)
+        )
+        assert max_diff <= 1e-6, f"{variant} step={step} max_diff={max_diff:.2e} > 1e-6"
+
+        if step == 1:
+            import copy
+
+            saved_state = copy.deepcopy(opt.state_dict())
+            saved_params = [p.detach().clone() for p in params_got]
+            assert "_u_scratch" not in saved_state
+
+    # Verify exact R_D=0 resume parity for step 2.
+    assert saved_state is not None and saved_params is not None
+    params_res = [nn.Parameter(p.clone()) for p in saved_params]
+    opt_res = ShapeBatchedMuon(
+        [{"params": params_res, "lr": lr, "weight_decay": wd}],
+        lr=lr,
+        momentum=beta,
+        weight_decay=wd,
+        variant=variant,  # type: ignore[arg-type]
+        normuon_beta=nm_beta,
+    )
+    opt_res.load_state_dict(saved_state)
+    assert step2_grads is not None
+    for p, g in zip(params_res, step2_grads, strict=True):
+        p.grad = g.clone()
+    opt_res.step()
+    for pg, pr in zip(params_got, params_res, strict=True):
+        assert torch.equal(pg.detach(), pr.detach())

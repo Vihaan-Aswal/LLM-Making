@@ -70,6 +70,30 @@ def ns5_bmm(
 
 
 _COMPILED_QUINTIC_CACHE: dict[str, Any] = {}
+_COMPILED_CWD_CACHE: dict[str, Any] = {}
+
+
+def _cwd_update_inplace(
+    p: torch.Tensor,
+    o_raw: torch.Tensor,
+    decay_keep_t: torch.Tensor,
+    neg_lr_scale_t: torch.Tensor,
+) -> None:
+    """In-place Cautious Weight Decay + scaled update (zero .item() syncs, 0 Dynamo breaks)."""
+    o_dir = o_raw.to(dtype=p.dtype)
+    p.copy_(torch.where((o_dir * p) > 0, p * decay_keep_t, p) + o_dir * neg_lr_scale_t)
+
+
+def _get_cwd_update_fn(is_cuda: bool) -> Any:
+    """Return compiled CWD-update kernel on SM80+ CUDA (eager fallback elsewhere)."""
+    if not is_cuda or torch.cuda.get_device_capability()[0] < 8:
+        return _cwd_update_inplace
+    if "cwd" not in _COMPILED_CWD_CACHE:
+        try:
+            _COMPILED_CWD_CACHE["cwd"] = torch.compile(_cwd_update_inplace)
+        except Exception:
+            _COMPILED_CWD_CACHE["cwd"] = _cwd_update_inplace
+    return _COMPILED_CWD_CACHE["cwd"]
 
 
 def _get_quintic_bmm_fn(variant: MuonVariant, is_cuda: bool) -> Any:
@@ -111,6 +135,7 @@ class ShapeBatchedMuon(torch.optim.Optimizer):
             "normuon_beta": normuon_beta,
         }
         super().__init__(params, defaults)
+        self._u_scratch: dict[tuple[int, tuple[int, int]], torch.Tensor] = {}
         self._build_bmm_groups()
 
     def _build_bmm_groups(self) -> None:
@@ -210,38 +235,49 @@ class ShapeBatchedMuon(torch.optim.Optimizer):
                     u.transpose(-2, -1) if tr else u
                     for u, tr in zip(u_ins, active_tr, strict=True)
                 ]
-                u_batch = torch.stack(u_oriented, dim=0)  # [N, r, c] with r <= c
-                bmm_fn = _get_quintic_bmm_fn(variant, is_cuda=u_batch.is_cuda)
-                o_batch = bmm_fn(u_batch, compute_dtype=torch.bfloat16)  # [N, r, c]
+                r_dim, c_dim = entry["canon_shape"]
+                n_active = len(active_p)
+                scratch_key = (g_idx, (n_active, r_dim, c_dim))
+                u_buf = self._u_scratch.get(scratch_key)
+                if (
+                    u_buf is None
+                    or u_buf.shape != (n_active, r_dim, c_dim)
+                    or u_buf.dtype != u_oriented[0].dtype
+                    or u_buf.device != u_oriented[0].device
+                ):
+                    u_buf = torch.empty(
+                        (n_active, r_dim, c_dim),
+                        dtype=u_oriented[0].dtype,
+                        device=u_oriented[0].device,
+                    )
+                    self._u_scratch[scratch_key] = u_buf
+                torch.stack(u_oriented, dim=0, out=u_buf)  # [N, r, c] with r <= c
+                del u_ins, u_oriented
+                bmm_fn = _get_quintic_bmm_fn(variant, is_cuda=u_buf.is_cuda)
+                o_batch = bmm_fn(u_buf, compute_dtype=torch.bfloat16)  # [N, r, c]
 
                 if variant == "polar5":
                     # All tensors in a canonical (r, c) bucket share max(m, n) == c.
-                    _r, c_dim = entry["canon_shape"]
                     scale = 0.2 * math.sqrt(c_dim)
-                    first_dtype = active_p[0].dtype
-                    if all(p.dtype == first_dtype for p in active_p):
-                        p_oriented = [
-                            p.detach().transpose(-2, -1) if tr else p.detach()
-                            for p, tr in zip(active_p, active_tr, strict=True)
-                        ]
-                        p_batch = torch.stack(p_oriented, dim=0)  # [N, r, c]
-                        o_batch_dt = o_batch.to(dtype=first_dtype)
+                    cwd_fn = _get_cwd_update_fn(is_cuda=u_buf.is_cuda)
+                    scalar_cache: dict[
+                        tuple[torch.device, torch.dtype], tuple[torch.Tensor, torch.Tensor]
+                    ] = {}
+                    for i, (p, tr) in enumerate(zip(active_p, active_tr, strict=True)):
+                        o_raw = o_batch[i].transpose(-2, -1) if tr else o_batch[i]
                         if wd != 0.0:
-                            decay_keep = 1.0 - lr * wd
-                            p_batch.mul_(torch.where((o_batch_dt * p_batch) > 0, decay_keep, 1.0))
-                        p_batch.add_(o_batch_dt, alpha=-lr * scale)
-                        updated_p = [
-                            p_batch[i].transpose(-2, -1) if tr else p_batch[i]
-                            for i, tr in enumerate(active_tr)
-                        ]
-                        torch._foreach_copy_(active_p, updated_p)
-                    else:
-                        for i, (p, tr) in enumerate(zip(active_p, active_tr, strict=True)):
-                            o_dir = (
-                                o_batch[i].transpose(-2, -1) if tr else o_batch[i]
-                            ).to(dtype=p.dtype)
-                            if wd != 0.0:
-                                p.mul_(torch.where((o_dir * p) > 0, 1.0 - lr * wd, 1.0))
+                            s_key = (p.device, p.dtype)
+                            pair = scalar_cache.get(s_key)
+                            if pair is None:
+                                pair = (
+                                    torch.tensor(1.0 - lr * wd, device=p.device, dtype=p.dtype),
+                                    torch.tensor(-lr * scale, device=p.device, dtype=p.dtype),
+                                )
+                                scalar_cache[s_key] = pair
+                            decay_keep_t, neg_lr_scale_t = pair
+                            cwd_fn(p, o_raw, decay_keep_t, neg_lr_scale_t)
+                        else:
+                            o_dir = o_raw.to(dtype=p.dtype)
                             p.add_(o_dir, alpha=-lr * scale)
                 else:
                     # NorMuon [P20]: REPLACES 0.2*sqrt(max(m,n)) (never stack both!).
