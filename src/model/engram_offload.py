@@ -13,6 +13,9 @@ from __future__ import annotations
 
 import ctypes
 import glob
+import importlib.util
+import sys
+from pathlib import Path
 from typing import Literal
 
 import torch
@@ -30,12 +33,23 @@ OffloadBackend = Literal["pinned_h2d", "mapped_uva_triton"]
 _CUDA_HOST_ALLOC_MAPPED = 0x02
 
 
-def _load_cudart() -> ctypes.CDLL:
-    pattern = (
-        "/home/vihaan/tiny-llm-lab/.venv/lib/python*/site-packages/nvidia/*/lib/libcudart.so*"
+def _find_cudart_path() -> str:
+    spec = importlib.util.find_spec("nvidia.cuda_runtime")
+    if spec is not None and spec.submodule_search_locations:
+        for loc in spec.submodule_search_locations:
+            hits = sorted(glob.glob(str(Path(loc) / "lib" / "libcudart.so*")))
+            if hits:
+                return hits[0]
+    pattern = str(
+        Path(sys.prefix) / "lib" / "python*" / "site-packages" / "nvidia" / "*" / "lib"
+        / "libcudart.so*"
     )
-    candidates = glob.glob(pattern)
-    return ctypes.CDLL(candidates[0] if candidates else "libcudart.so")
+    candidates = sorted(glob.glob(pattern))
+    return candidates[0] if candidates else "libcudart.so"
+
+
+def _load_cudart() -> ctypes.CDLL:
+    return ctypes.CDLL(_find_cudart_path())
 
 
 if _TRITON_AVAILABLE:
@@ -193,9 +207,20 @@ class EngramOffloadTable:
         """Gather rows for flat_idx [...] -> [..., d_emb] on target device."""
         orig_shape = flat_idx.shape
         n_idx = int(flat_idx.numel())
+        # Gate torch.unique dedup strictly to large synchronous prefill (never T=1 or s_copy).
+        use_dedup = (n_idx >= 1024) and (stream is None)
 
         if self.backend == "mapped_uva_triton":
             idx_gpu = flat_idx.to(device=self.device, dtype=torch.int64).reshape(-1).contiguous()
+            if use_dedup:
+                uniq_idx, inv = torch.unique(idx_gpu, return_inverse=True)
+                n_u = int(uniq_idx.numel())
+                dst_uniq = torch.empty((n_u, self.d_emb), dtype=torch.float16, device=self.device)
+                _uva_gather_fp16_kernel[(n_u,)](
+                    self._uva_dev_addr, uniq_idx, dst_uniq, n_u, D=self.d_emb
+                )
+                dst_fp16 = dst_uniq.index_select(0, inv)
+                return dst_fp16.to(out_dtype).view(*orig_shape, self.d_emb)
             dst_fp16 = torch.empty((n_idx, self.d_emb), dtype=torch.float16, device=self.device)
             if stream is not None:
                 with torch.cuda.stream(stream):
@@ -210,6 +235,32 @@ class EngramOffloadTable:
 
         assert self._host_table is not None
         idx_cpu = flat_idx.detach().to(device="cpu", dtype=torch.int64).reshape(-1)
+        if use_dedup:
+            uniq_cpu, inv_cpu = torch.unique(idx_cpu, return_inverse=True)
+            n_u = int(uniq_cpu.numel())
+            self._ensure_staging(n_u)
+            assert self._staging_cpu is not None and self._staging_gpu is not None
+            torch.index_select(self._host_table, 0, uniq_cpu, out=self._staging_cpu[:n_u])
+            if self.storage_dtype == torch.int8:
+                assert (
+                    self._host_scales is not None
+                    and self._staging_scales_cpu is not None
+                    and self._staging_scales_gpu is not None
+                )
+                torch.index_select(
+                    self._host_scales, 0, uniq_cpu, out=self._staging_scales_cpu[:n_u]
+                )
+            dst = self._staging_gpu[:n_u]
+            dst.copy_(self._staging_cpu[:n_u], non_blocking=True)
+            if self.storage_dtype == torch.float16:
+                gathered = dst.to(out_dtype)
+            else:
+                dst_s = self._staging_scales_gpu[:n_u]
+                dst_s.copy_(self._staging_scales_cpu[:n_u], non_blocking=True)
+                gathered = dst.to(out_dtype) * dst_s.to(out_dtype).unsqueeze(1)
+            inv_dev = inv_cpu.to(device=self.device, non_blocking=True)
+            return gathered.index_select(0, inv_dev).view(*orig_shape, self.d_emb)
+
         self._ensure_staging(n_idx)
         assert self._staging_cpu is not None and self._staging_gpu is not None
 
@@ -300,6 +351,19 @@ class GateRQEngramTable:
         self.host_res_q.copy_(r_q)
         self.host_res_scale.copy_(r_scale)
 
+        self._sel_q_cpu: torch.Tensor | None = None
+        self._sel_s_cpu: torch.Tensor | None = None
+        self._sel_q_gpu: torch.Tensor | None = None
+        self._sel_s_gpu: torch.Tensor | None = None
+
+    def _ensure_sel_staging(self, n_idx: int) -> None:
+        if self._sel_q_cpu is None or self._sel_q_cpu.shape[0] < n_idx:
+            pin = self.device.type == "cuda"
+            self._sel_q_cpu = torch.empty((n_idx, self.d_emb), dtype=torch.int8, pin_memory=pin)
+            self._sel_s_cpu = torch.empty((n_idx,), dtype=torch.float16, pin_memory=pin)
+            self._sel_q_gpu = torch.empty((n_idx, self.d_emb), dtype=torch.int8, device=self.device)
+            self._sel_s_gpu = torch.empty((n_idx,), dtype=torch.float16, device=self.device)
+
     def vram_breakdown(self) -> dict[str, int]:
         sign_bytes = self.gpu_sign_plane.numel() * self.gpu_sign_plane.element_size()
         scale_bytes = self.gpu_sign_scales.numel() * self.gpu_sign_scales.element_size()
@@ -353,27 +417,46 @@ class GateRQEngramTable:
         base = self.lookup_1bit(flat_idx, out_dtype=out_dtype)  # [..., d_emb]
         if alpha_t is None:
             idx_cpu = flat_idx.detach().to(device="cpu", dtype=torch.int64).reshape(-1)
-            r_q = self.host_res_q.index_select(0, idx_cpu).to(
-                device=self.device, dtype=out_dtype, non_blocking=True
+            n_idx = int(idx_cpu.numel())
+            self._ensure_sel_staging(n_idx)
+            assert (
+                self._sel_q_cpu is not None
+                and self._sel_s_cpu is not None
+                and self._sel_q_gpu is not None
+                and self._sel_s_gpu is not None
             )
-            r_s = self.host_res_scale.index_select(0, idx_cpu).to(
-                device=self.device, dtype=out_dtype, non_blocking=True
+            torch.index_select(self.host_res_q, 0, idx_cpu, out=self._sel_q_cpu[:n_idx])
+            torch.index_select(self.host_res_scale, 0, idx_cpu, out=self._sel_s_cpu[:n_idx])
+            dst_q = self._sel_q_gpu[:n_idx]
+            dst_s = self._sel_s_gpu[:n_idx]
+            dst_q.copy_(self._sel_q_cpu[:n_idx], non_blocking=True)
+            dst_s.copy_(self._sel_s_cpu[:n_idx], non_blocking=True)
+            ref = (dst_q.to(out_dtype) * dst_s.to(out_dtype).unsqueeze(1)).view(
+                *flat_idx.shape, self.d_emb
             )
-            ref = (r_q * r_s.unsqueeze(1)).view(*flat_idx.shape, self.d_emb)
-            return base + ref
+            return base.add_(ref)
 
         # Selective token mask broadcast across heads (flat_idx: [B, T, 16], alpha_t: [B, T, 1]).
         mask = (alpha_t.squeeze(-1) > threshold)  # [B, T]
         if not bool(mask.any().item()):
             return base
         idx_sel = flat_idx[mask].reshape(-1).detach().to(device="cpu", dtype=torch.int64)
-        r_q = self.host_res_q.index_select(0, idx_sel).to(
-            device=self.device, dtype=out_dtype, non_blocking=True
+        n_sel = int(idx_sel.numel())
+        self._ensure_sel_staging(n_sel)
+        assert (
+            self._sel_q_cpu is not None
+            and self._sel_s_cpu is not None
+            and self._sel_q_gpu is not None
+            and self._sel_s_gpu is not None
         )
-        r_s = self.host_res_scale.index_select(0, idx_sel).to(
-            device=self.device, dtype=out_dtype, non_blocking=True
+        torch.index_select(self.host_res_q, 0, idx_sel, out=self._sel_q_cpu[:n_sel])
+        torch.index_select(self.host_res_scale, 0, idx_sel, out=self._sel_s_cpu[:n_sel])
+        dst_q = self._sel_q_gpu[:n_sel]
+        dst_s = self._sel_s_gpu[:n_sel]
+        dst_q.copy_(self._sel_q_cpu[:n_sel], non_blocking=True)
+        dst_s.copy_(self._sel_s_cpu[:n_sel], non_blocking=True)
+        ref = (dst_q.to(out_dtype) * dst_s.to(out_dtype).unsqueeze(1)).view(
+            -1, flat_idx.shape[-1], self.d_emb
         )
-        ref = (r_q * r_s.unsqueeze(1)).view(-1, flat_idx.shape[-1], self.d_emb)
-        out = base.clone()
-        out[mask] = out[mask] + ref
-        return out
+        base[mask] = base[mask] + ref
+        return base

@@ -536,3 +536,86 @@ def test_arm1_to_arm4_spike_config_and_no_resume_jsonl_reset(tmp_path: Path) -> 
     removed = logger.trim_after_step(0)
     assert removed == 2
     assert logger.read_all() == []
+
+
+@pytest.mark.cpu
+def test_sigterm_deferred_flag_emergency_checkpoint_and_exact_resume(tmp_path: Path) -> None:
+    import signal
+
+    shards_root = tmp_path / "shards"
+    _make_tiny_shards(shards_root, tokens_per_pool=1200)
+    tcfg, ccfg = _mini_train_config("sigterm_exact", precision="fp32")
+
+    # Uninterrupted 6-step reference
+    ref = Stage1Trainer(
+        tcfg,
+        shards_root=shards_root,
+        run_dir=tmp_path / "ref",
+        tokenizer_path=TOKENIZER_PATH,
+        device="cpu",
+        curriculum_config=ccfg,
+    )
+    ref.train()
+    ref_logs = ref.logger.read_all()
+
+    def _custom_prev_handler(_signum: int, _frame: object) -> None:
+        pass
+
+    orig_handler = signal.signal(signal.SIGTERM, _custom_prev_handler)
+    try:
+        part_a = Stage1Trainer(
+            tcfg,
+            shards_root=shards_root,
+            run_dir=tmp_path / "run",
+            tokenizer_path=TOKENIZER_PATH,
+            device="cpu",
+            curriculum_config=ccfg,
+        )
+
+        # Raise SIGTERM during optimizer.step() on step 2 (0-indexed step 1).
+        orig_opt_step = part_a.optimizer.step
+        step_calls = [0]
+
+        def _opt_step_with_sigterm() -> None:
+            orig_opt_step()
+            step_calls[0] += 1
+            if step_calls[0] == 2:
+                signal.raise_signal(signal.SIGTERM)
+
+        part_a.optimizer.step = _opt_step_with_sigterm  # type: ignore[method-assign]
+        res_a = part_a.train()
+
+        # Verify previous SIGTERM handler was restored in finally:.
+        assert signal.getsignal(signal.SIGTERM) is _custom_prev_handler
+        assert res_a["stopped_early"] is True
+        assert res_a["step"] == 2
+
+        emerg_ckpts = list((tmp_path / "run").glob("emergency_sigterm_step_*.pt"))
+        assert len(emerg_ckpts) == 1
+        assert (tmp_path / "run" / "latest.pt").is_file()
+        ckpt_payload = torch.load(emerg_ckpts[0], map_location="cpu", weights_only=False)
+        assert ckpt_payload["loader"]["step"] == ckpt_payload["step"] == 2
+
+        # Resume in fresh trainer and verify exact 1..6 continuity + bit-exact weights.
+        part_b = Stage1Trainer(
+            tcfg,
+            shards_root=shards_root,
+            run_dir=tmp_path / "run",
+            tokenizer_path=TOKENIZER_PATH,
+            device="cpu",
+            curriculum_config=ccfg,
+        )
+        part_b.resume(tmp_path / "run" / "latest.pt")
+        res_b = part_b.train()
+        assert res_b["stopped_early"] is False
+        assert res_b["step"] == 6
+        logs_b = part_b.logger.read_all()
+        assert [r["step"] for r in logs_b] == [1, 2, 3, 4, 5, 6]
+        for idx in range(6):
+            assert logs_b[idx]["train_loss"] == ref_logs[idx]["train_loss"]
+        for (k, v_ref), (_, v_res) in zip(
+            ref.model.state_dict().items(), part_b.model.state_dict().items(), strict=True
+        ):
+            assert torch.equal(v_ref.cpu(), v_res.cpu()), f"Weight mismatch on {k}"
+    finally:
+        signal.signal(signal.SIGTERM, orig_handler)

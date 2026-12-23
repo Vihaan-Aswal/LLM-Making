@@ -192,3 +192,33 @@ def test_collect_hessians_sibling_sharing_exact_zero_diff() -> None:
     for name in ref_h:
         diff = float((got_h[name] - ref_h[name]).abs().max().item())
         assert diff == 0.0, f"Sibling-shared Hessian diff on {name}: {diff:.3e}"
+
+
+@pytest.mark.cpu
+def test_quantize_model_in_place_and_rtn_single_pass_exact() -> None:
+    torch.manual_seed(9)
+    model_ref = LoopedTransformerLM(toy_loop_config("loop_mup")).eval()
+    orig_wq = model_ref.prelude_blocks[0].attn.w_q.weight.clone()
+
+    # Default in_place=False must NOT mutate the source model.
+    q_copy, _ = quantize_model(model_ref, method="rtn", group_size=128, backend="fake_quant")
+    assert torch.equal(model_ref.prelude_blocks[0].attn.w_q.weight, orig_wq)
+    assert not torch.equal(q_copy.prelude_blocks[0].attn.w_q.weight, orig_wq)
+
+    # Verify RTN packing matches pack_int4_g128 with 0.0 error.
+    qw_ref, sc_ref = pack_int4_g128(orig_wq, group_size=128)
+    q_w4, _ = quantize_model(
+        model_ref, method="rtn", group_size=128, backend="triton_w4", in_place=False
+    )
+    w4_mod = q_w4.prelude_blocks[0].attn.w_q
+    assert isinstance(w4_mod, TritonW4Linear)
+    assert torch.equal(w4_mod.qweight_packed, qw_ref)
+    assert torch.equal(w4_mod.scales, sc_ref)
+    assert torch.equal(model_ref.prelude_blocks[0].attn.w_q.weight, orig_wq)
+
+    # in_place=True mutates the passed model directly.
+    q_in, _ = quantize_model(
+        model_ref, method="rtn", group_size=128, backend="triton_w4", in_place=True
+    )
+    assert q_in is model_ref
+    assert isinstance(model_ref.prelude_blocks[0].attn.w_q, TritonW4Linear)

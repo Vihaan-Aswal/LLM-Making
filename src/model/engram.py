@@ -290,6 +290,7 @@ class EngramLayer(nn.Module):
         unplug: bool = False,
         offload_table: Any | None = None,
         precomputed_e_raw: torch.Tensor | None = None,
+        precomputed_valid_masks: tuple[torch.Tensor, torch.Tensor] | None = None,
         engram_ready_event: torch.cuda.Event | None = None,
         return_telemetry: bool = False,
     ) -> torch.Tensor:
@@ -302,20 +303,25 @@ class EngramLayer(nn.Module):
         else:
             doc_cur = doc_id.to(dtype=torch.int64, device=dev)
 
-        # Compute flat indices and boundary masks (zero Python loops over tokens).
-        flat_idx, valid_n2, valid_n3 = self.compute_ngram_indices(
-            input_ids, doc_id=doc_cur, history=history
-        )
-
-        # Look up 16 x d_emb rows in ONE vectorized call (HBM or pinned Host-RAM offload).
-        if precomputed_e_raw is not None:
+        # Compute flat indices and boundary masks (skip when precomputed for 2-stream overlap).
+        if precomputed_e_raw is not None and precomputed_valid_masks is not None:
+            valid_n2, valid_n3 = precomputed_valid_masks
             if engram_ready_event is not None and h_t.is_cuda:
                 torch.cuda.current_stream(h_t.device).wait_event(engram_ready_event)
             e_raw = precomputed_e_raw.to(h_t.dtype)
-        elif offload_table is not None:
-            e_raw = offload_table.lookup(flat_idx, out_dtype=h_t.dtype)  # [B, T, 16, d_emb]
         else:
-            e_raw = F.embedding(flat_idx, self.e_flat.weight).to(h_t.dtype)  # [B, T, 16, d_emb]
+            flat_idx, valid_n2, valid_n3 = self.compute_ngram_indices(
+                input_ids, doc_id=doc_cur, history=history
+            )
+            # Look up 16 x d_emb rows in ONE vectorized call (HBM or pinned Host-RAM offload).
+            if precomputed_e_raw is not None:
+                if engram_ready_event is not None and h_t.is_cuda:
+                    torch.cuda.current_stream(h_t.device).wait_event(engram_ready_event)
+                e_raw = precomputed_e_raw.to(h_t.dtype)
+            elif offload_table is not None:
+                e_raw = offload_table.lookup(flat_idx, out_dtype=h_t.dtype)  # [B, T, 16, d_emb]
+            else:
+                e_raw = F.embedding(flat_idx, self.e_flat.weight).to(h_t.dtype)  # [B,T,16,d_emb]
 
         # Zero out invalid n-gram slices crossing <|eos|> or doc boundaries via one broadcast mask.
         m_n2 = valid_n2.to(h_t.dtype).unsqueeze(-1).expand(bsz, seq_len, self.n_heads)  # [B, T, 8]

@@ -162,31 +162,42 @@ class TinyLLMLM(LM):
         seq_lens = [len(ctx) + len(cont) for ctx, cont in items]
         max_len = max(seq_lens)
 
-        inp = torch.full((bsz, max_len), PAD_TOKEN_ID, dtype=torch.int64, device=self.device)
+        # Build batch tensors on CPU once, then perform a single H2D transfer per tensor.
+        inp_cpu = torch.full((bsz, max_len), PAD_TOKEN_ID, dtype=torch.int64)
         # Zero pad contamination: valid tokens in doc_id=0, pad tokens isolated in doc_id=1.
-        doc_id = torch.ones((bsz, max_len), dtype=torch.int64, device=self.device)
-        pos_id = torch.zeros((bsz, max_len), dtype=torch.int64, device=self.device)
-        cont_mask = torch.zeros((bsz, max_len), dtype=torch.bool, device=self.device)
+        doc_cpu = torch.ones((bsz, max_len), dtype=torch.int64)
+        pos_cpu = torch.zeros((bsz, max_len), dtype=torch.int64)
+        cont_mask_cpu = torch.zeros((bsz, max_len), dtype=torch.bool)
+        tgt_parts: list[int] = []
 
         for i, (ctx, cont) in enumerate(items):
             full = ctx + cont
             length = len(full)
-            inp[i, :length] = torch.tensor(full, dtype=torch.int64, device=self.device)
-            doc_id[i, :length] = 0
-            pos_id[i, :length] = torch.arange(length, dtype=torch.int64, device=self.device)
+            inp_cpu[i, :length] = torch.tensor(full, dtype=torch.int64)
+            doc_cpu[i, :length] = 0
+            pos_cpu[i, :length] = torch.arange(length, dtype=torch.int64)
             c_len = len(ctx)
             k_len = len(cont)
             if k_len > 0:
-                cont_mask[i, c_len - 1 : c_len + k_len - 1] = True
+                cont_mask_cpu[i, c_len - 1 : c_len + k_len - 1] = True
+                tgt_parts.extend(cont)
 
-        if not bool(cont_mask.any().item()):
+        if not tgt_parts:
             return [(0.0, True)] * bsz
+
+        inp = inp_cpu.to(self.device)
+        doc_id = doc_cpu.to(self.device)
+        pos_id = pos_cpu.to(self.device)
+        cont_mask = cont_mask_cpu.to(self.device)
+        all_tgt = torch.tensor(tgt_parts, dtype=torch.int64, device=self.device)
 
         # Project & log_softmax ONLY continuation token positions (skip context & <|pad|>).
         logits = self._forward_logits(
             inp, pos_id=pos_id, doc_id=doc_id, logits_to_keep=cont_mask
         )  # [N_cont, V]
         log_probs = F.log_softmax(logits, dim=-1)  # [N_cont, V]
+        all_tok_lps = log_probs.gather(dim=-1, index=all_tgt.unsqueeze(-1)).squeeze(-1)
+        all_greedy_eq = log_probs.argmax(dim=-1) == all_tgt
 
         results: list[tuple[float, bool]] = []
         cursor = 0
@@ -195,13 +206,9 @@ class TinyLLMLM(LM):
             if k_len == 0:
                 results.append((0.0, True))
                 continue
-            pred_slice = log_probs[cursor : cursor + k_len, :]  # [k_len, V]
+            sum_lp = float(all_tok_lps[cursor : cursor + k_len].sum().item())
+            is_greedy = bool(all_greedy_eq[cursor : cursor + k_len].all().item())
             cursor += k_len
-            tgt_ids = torch.tensor(cont, dtype=torch.int64, device=self.device)
-            tok_lps = pred_slice.gather(dim=-1, index=tgt_ids.unsqueeze(-1)).squeeze(-1)
-            sum_lp = float(tok_lps.sum().item())
-            greedy_ids = pred_slice.argmax(dim=-1)
-            is_greedy = bool(torch.equal(greedy_ids, tgt_ids))
             results.append((sum_lp, is_greedy))
         return results
 
@@ -230,41 +237,38 @@ class TinyLLMLM(LM):
 
     @torch.no_grad()
     def loglikelihood_rolling(self, requests: list[Instance]) -> list[float]:
-        """Compute rolling log-likelihood per document string (returns list[float])."""
-        scores: list[float] = []
-        for req in requests:
+        """Compute rolling log-likelihood per document string, batched up to self.batch_size."""
+        scores: list[float] = [0.0] * len(requests)
+        windows: list[tuple[int, list[int], list[int]]] = []
+        stride = max(1, self.max_length - 1)
+
+        for req_idx, req in enumerate(requests):
             text = req.args[0] if isinstance(req.args, tuple) else req.args
             token_ids = self._encode(str(text))
             if not token_ids:
-                scores.append(0.0)
                 continue
-
-            total_lp = 0.0
-            # Prefix <|bos|> so token 0 is scored exactly once.
             seq = [BOS_TOKEN_ID, *token_ids]
-            # Sliding windows of size max_length covering every token exactly once.
-            cursor = 1  # first target index inside seq
-            stride = max(1, self.max_length - 1)
+            cursor = 1
             while cursor < len(seq):
                 win_end = min(len(seq), cursor + stride)
                 win_start = max(0, win_end - self.max_length)
                 chunk = seq[win_start:win_end]
-                t_len = len(chunk)
-
-                inp = torch.tensor([chunk], dtype=torch.int64, device=self.device)
-                doc_id = torch.zeros((1, t_len), dtype=torch.int64, device=self.device)
-                pos_id = torch.arange(t_len, dtype=torch.int64, device=self.device).unsqueeze(0)
-                logits = self._forward_logits(inp, pos_id=pos_id, doc_id=doc_id)
-                log_probs = F.log_softmax(logits[0], dim=-1)  # [T, V]
-
-                # Score only positions [cursor .. win_end - 1].
                 local_start = cursor - win_start
-                pred = log_probs[local_start - 1 : t_len - 1, :]
-                tgt = inp[0, local_start:t_len]
-                tok_lps = pred.gather(dim=-1, index=tgt.unsqueeze(-1)).squeeze(-1)
-                total_lp += float(tok_lps.sum().item())
+                # Split into (ctx_ids, cont_ids) matching _score_batch's exact target positions.
+                windows.append((req_idx, chunk[:local_start], chunk[local_start:]))
                 cursor = win_end
-            scores.append(total_lp)
+
+        if not windows:
+            return scores
+
+        # Sort windows by total length to minimize <|pad|> waste inside each batch.
+        windows.sort(key=lambda w: len(w[1]) + len(w[2]))
+        for start in range(0, len(windows), self.batch_size):
+            batch_wins = windows[start : start + self.batch_size]
+            items = [(ctx, cont) for _ri, ctx, cont in batch_wins]
+            res = self._score_batch(items)
+            for (req_idx, _ctx, _cont), (lp, _g) in zip(batch_wins, res, strict=True):
+                scores[req_idx] += lp
         return scores
 
     @torch.no_grad()
@@ -325,33 +329,36 @@ class TinyLLMLM(LM):
             next_tok = int(logits[0, -1, :].argmax(dim=-1).item())
 
             gen_ids: list[int] = []
-            text_out = ""
+            tail_toks = max(8, max(len(s) for s in stop_seqs) + 4) if stop_seqs else 0
+            tok_buf = torch.empty((1, 1), dtype=torch.int64, device=self.device)
+            pos_buf = torch.empty((1, 1), dtype=torch.int64, device=self.device)
             for step in range(max_gen):
                 if next_tok == EOS_TOKEN_ID:
                     break
                 gen_ids.append(next_tok)
-                text_out = self._decode(gen_ids)
+                if stop_seqs:
+                    tail_txt = self._decode(gen_ids[-tail_toks:])
+                    if any(s in tail_txt for s in stop_seqs):
+                        break
 
-                hit_stop = False
+                if step + 1 >= max_gen:
+                    break
+                tok_buf.fill_(next_tok)
+                pos_buf.fill_(p_len + step)
+                logits = self._forward_logits(
+                    tok_buf, pos_id=pos_buf, doc_id=None, kv_cache=kv_cache, engram_history=eng_hist
+                )
+                next_tok = int(logits[0, -1, :].argmax(dim=-1).item())
+
+            text_out = self._decode(gen_ids)
+            if stop_seqs and text_out:
                 best_pos: int | None = None
                 for s in stop_seqs:
                     idx = text_out.find(s)
                     if idx != -1 and (best_pos is None or idx < best_pos):
                         best_pos = idx
-                        hit_stop = True
-                if hit_stop and best_pos is not None:
+                if best_pos is not None:
                     text_out = text_out[:best_pos]
-                    break
-
-                if step + 1 >= max_gen:
-                    break
-                cur_pos = p_len + step
-                tok_t = torch.tensor([[next_tok]], dtype=torch.int64, device=self.device)
-                pos_t = torch.tensor([[cur_pos]], dtype=torch.int64, device=self.device)
-                logits = self._forward_logits(
-                    tok_t, pos_id=pos_t, doc_id=None, kv_cache=kv_cache, engram_history=eng_hist
-                )
-                next_tok = int(logits[0, -1, :].argmax(dim=-1).item())
 
             outputs.append(text_out)
         return outputs

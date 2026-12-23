@@ -166,7 +166,9 @@ class ShardPool:
         self._read_contiguous_into(flat, need)
         self._advance_cursor(total_adv)
         # Zero-copy strided view matching sequential overlapping [b*T : b*T + T + 1] slices.
-        out = np.lib.stride_tricks.sliding_window_view(flat, seq_len + 1)[::seq_len]
+        out = np.lib.stride_tricks.sliding_window_view(
+            flat, seq_len + 1, writeable=True
+        )[::seq_len]
         return out[:batch_size]
 
     def read_seq(self, seq_len: int) -> np.ndarray:
@@ -334,7 +336,6 @@ class CurriculumDataLoader:
                 raw_u16[slots] = self.pools[name].read_batch_u16(len(slots), seq_len)
 
         if self.return_raw_u16:
-            src_t = torch.from_numpy(np.ascontiguousarray(raw_u16))
             if self.pin_memory and torch.cuda.is_available():
                 key = (batch_size, seq_len)
                 buf = self._pinned_u16_bufs.get(key)
@@ -343,10 +344,10 @@ class CurriculumDataLoader:
                         (batch_size, seq_len + 1), dtype=torch.uint16, pin_memory=True
                     )
                     self._pinned_u16_bufs[key] = buf
-                buf.copy_(src_t)
+                buf.copy_(torch.from_numpy(raw_u16))
                 out_raw = buf
             else:
-                out_raw = src_t
+                out_raw = torch.from_numpy(np.ascontiguousarray(raw_u16))
             batch = {
                 "step": self.step,
                 "phase": phase,

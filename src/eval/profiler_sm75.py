@@ -201,12 +201,13 @@ def prepare_model_for_sm75(
 
     if quant_w4:
         q_model, _stats = quantize_model(
-            model_cpu.to(device=dev, dtype=torch.float32),
+            model_cpu.to(device="cpu", dtype=torch.float32),
             method="rtn",
             group_size=128,
             backend="triton_w4",
+            in_place=True,
         )
-        q_model.eval()
+        q_model = q_model.to(device=dev).eval()
         return q_model, offload_table
 
     model_gpu = model_cpu.to(device=dev, dtype=dtype).eval()
@@ -412,7 +413,7 @@ def _run_one_decode(
                 main_stream = torch.cuda.current_stream(dev)
                 s_copy.wait_stream(main_stream)
                 with torch.cuda.stream(s_copy):
-                    flat_idx, _v2, _v3 = model.engram.compute_ngram_indices(  # type: ignore[union-attr]
+                    flat_idx, v2, v3 = model.engram.compute_ngram_indices(  # type: ignore[union-attr]
                         next_tok, history=eng_hist
                     )
                     e_pre = engram_offload.lookup(
@@ -420,7 +421,10 @@ def _run_one_decode(
                     )
                     eng_ready_ev.record(s_copy)
                 e_pre.record_stream(main_stream)
+                v2.record_stream(main_stream)
+                v3.record_stream(main_stream)
                 kwargs["precomputed_e_raw"] = e_pre
+                kwargs["precomputed_valid_masks"] = (v2, v3)
                 kwargs["engram_ready_event"] = eng_ready_ev
                 logits, _ = model(next_tok, **kwargs)
             elif engram_offload is not None:

@@ -104,6 +104,7 @@ class DenseTransformerLM(nn.Module):
         unplug_engram: bool = False,
         engram_offload: object | None = None,
         precomputed_e_raw: torch.Tensor | None = None,
+        precomputed_valid_masks: tuple[torch.Tensor, torch.Tensor] | None = None,
         engram_ready_event: torch.cuda.Event | None = None,
         return_engram_telemetry: bool = False,
         causal_block_mask: object | None = None,
@@ -157,6 +158,7 @@ class DenseTransformerLM(nn.Module):
                     unplug=unplug_engram,
                     offload_table=engram_offload,
                     precomputed_e_raw=precomputed_e_raw,
+                    precomputed_valid_masks=precomputed_valid_masks,
                     engram_ready_event=engram_ready_event,
                     return_telemetry=return_engram_telemetry,
                 )

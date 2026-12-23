@@ -18,10 +18,14 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+import torch
+import torch.nn.functional as F
 from lm_eval.api.instance import Instance
 from tokenizers import Tokenizer
 
-from src.eval.lm_eval_adapter import TinyLLMLM
+from src.data.tokenizer import EOS_TOKEN_ID
+from src.eval.lm_eval_adapter import TinyLLMLM, _model_has_engram
+from src.model.looped import LPTKVCache
 
 _DISTRACTOR_SENTENCES: tuple[str, ...] = (
     "The morning mist drifted quietly across the cedar ridge below the observatory.",
@@ -188,6 +192,141 @@ def _make_inst(args: tuple[Any, ...], req_type: str = "loglikelihood") -> Instan
     return Instance(request_type=req_type, doc={}, arguments=args, idx=0)
 
 
+@torch.no_grad()
+def _score_and_generate_needle_single_prefill(
+    adapter: TinyLLMLM,
+    sample: NeedleSample,
+    *,
+    max_gen_toks: int,
+    stop_seqs: tuple[str, ...] = ("\n", "."),
+) -> tuple[float, str]:
+    """Prefill prompt once, snapshot mutable KV/Engram state, score target, restore, decode."""
+    ctx_ids, cont_ids = adapter._prepare_pair(sample.prompt, sample.target)
+    max_ctx = max(1, adapter.max_length - max_gen_toks)
+    if not cont_ids or max_gen_toks <= 0 or len(ctx_ids) > max_ctx:
+        lp_val, _g = adapter.loglikelihood(
+            [_make_inst((sample.prompt, sample.target), "loglikelihood")]
+        )[0]
+        gen_txt = adapter.generate_until(
+            [
+                _make_inst(
+                    (sample.prompt, {"until": list(stop_seqs), "max_gen_toks": max_gen_toks}),
+                    "generate_until",
+                )
+            ]
+        )[0]
+        return lp_val, gen_txt
+
+    p_len = len(ctx_ids)
+    total_cap = p_len + max(len(cont_ids), max_gen_toks)
+    model_dtype = next(adapter.model.parameters()).dtype
+    kv_cache = adapter.model.make_kv_cache(  # type: ignore[operator]
+        batch_size=1, max_seq_len=total_cap, dtype=model_dtype, device=adapter.device
+    )
+    has_engram = _model_has_engram(adapter.model)
+    eng_hist = (
+        adapter.model.make_engram_history(  # type: ignore[operator]
+            batch_size=1, dtype=model_dtype, device=adapter.device
+        )
+        if has_engram
+        else None
+    )
+
+    # 1. Single prompt prefill.
+    inp = torch.tensor([ctx_ids], dtype=torch.int64, device=adapter.device)
+    pos = torch.arange(p_len, dtype=torch.int64, device=adapter.device).unsqueeze(0)
+    first_logits = adapter._forward_logits(
+        inp,
+        pos_id=pos,
+        doc_id=None,
+        kv_cache=kv_cache,
+        engram_history=eng_hist,
+        logits_to_keep=1,
+    )  # [1, 1, V]
+
+    # 2. Snapshot mutable ring buffers & EngramDecodeHistory BEFORE scoring continuation.
+    saved_seq_pos = kv_cache.seq_pos
+    saved_ring_k: list[list[torch.Tensor]] | None = None
+    saved_ring_v: list[list[torch.Tensor]] | None = None
+    if isinstance(kv_cache, LPTKVCache):
+        saved_ring_k = [[t.clone() for t in loop_list] for loop_list in kv_cache.ring_k]
+        saved_ring_v = [[t.clone() for t in loop_list] for loop_list in kv_cache.ring_v]
+    saved_eng: tuple[torch.Tensor, torch.Tensor, torch.Tensor, int] | None = None
+    if eng_hist is not None:
+        saved_eng = (
+            eng_hist.prev_tokens.clone(),
+            eng_hist.prev_doc_ids.clone(),
+            eng_hist.prev_u_norm.clone(),
+            eng_hist.seq_pos,
+        )
+
+    # 3. Exact continuation log-prob using first_logits for token 0 and one forward for the rest.
+    lp0 = F.log_softmax(first_logits[0, -1, :], dim=-1)[cont_ids[0]]
+    sum_lp = float(lp0.item())
+    if len(cont_ids) > 1:
+        c_inp = torch.tensor([cont_ids[:-1]], dtype=torch.int64, device=adapter.device)
+        c_pos = torch.arange(
+            p_len, p_len + len(cont_ids) - 1, dtype=torch.int64, device=adapter.device
+        ).unsqueeze(0)
+        rest_logits = adapter._forward_logits(
+            c_inp,
+            pos_id=c_pos,
+            doc_id=None,
+            kv_cache=kv_cache,
+            engram_history=eng_hist,
+        )  # [1, len(cont)-1, V]
+        rest_lps = F.log_softmax(rest_logits[0], dim=-1)
+        rest_tgt = torch.tensor(cont_ids[1:], dtype=torch.int64, device=adapter.device)
+        sum_lp += float(rest_lps.gather(dim=-1, index=rest_tgt.unsqueeze(-1)).squeeze(-1).sum())
+
+    # 4. Restore snapshot so LPT rings & Engram history match fresh post-prefill state identically.
+    kv_cache.seq_pos = saved_seq_pos
+    if isinstance(kv_cache, LPTKVCache) and saved_ring_k is not None and saved_ring_v is not None:
+        for r_i, loop_list in enumerate(kv_cache.ring_k):
+            for c_i, t in enumerate(loop_list):
+                t.copy_(saved_ring_k[r_i][c_i])
+        for r_i, loop_list in enumerate(kv_cache.ring_v):
+            for c_i, t in enumerate(loop_list):
+                t.copy_(saved_ring_v[r_i][c_i])
+    if eng_hist is not None and saved_eng is not None:
+        eng_hist.prev_tokens.copy_(saved_eng[0])
+        eng_hist.prev_doc_ids.copy_(saved_eng[1])
+        eng_hist.prev_u_norm.copy_(saved_eng[2])
+        eng_hist.seq_pos = saved_eng[3]
+
+    # 5. Greedy decode reusing first_logits and static [1, 1] token/pos buffers.
+    next_tok = int(first_logits[0, -1, :].argmax(dim=-1).item())
+    gen_ids: list[int] = []
+    tail_toks = max(8, max(len(s) for s in stop_seqs) + 4)
+    tok_buf = torch.empty((1, 1), dtype=torch.int64, device=adapter.device)
+    pos_buf = torch.empty((1, 1), dtype=torch.int64, device=adapter.device)
+    for step in range(max_gen_toks):
+        if next_tok == EOS_TOKEN_ID:
+            break
+        gen_ids.append(next_tok)
+        tail_txt = adapter._decode(gen_ids[-tail_toks:])
+        if any(s in tail_txt for s in stop_seqs):
+            break
+        if step + 1 >= max_gen_toks:
+            break
+        tok_buf.fill_(next_tok)
+        pos_buf.fill_(p_len + step)
+        step_logits = adapter._forward_logits(
+            tok_buf, pos_id=pos_buf, doc_id=None, kv_cache=kv_cache, engram_history=eng_hist
+        )
+        next_tok = int(step_logits[0, -1, :].argmax(dim=-1).item())
+
+    text_out = adapter._decode(gen_ids)
+    best_pos: int | None = None
+    for s in stop_seqs:
+        idx = text_out.find(s)
+        if idx != -1 and (best_pos is None or idx < best_pos):
+            best_pos = idx
+    if best_pos is not None:
+        text_out = text_out[:best_pos]
+    return sum_lp, text_out
+
+
 def evaluate_needle_probe(
     adapter: TinyLLMLM,
     prompts_by_len: dict[int, list[NeedleSample]],
@@ -203,24 +342,20 @@ def evaluate_needle_probe(
     gt128_em: list[float] = []
 
     for length, samples in sorted(prompts_by_len.items()):
-        ll_reqs = [_make_inst((s.prompt, s.target), "loglikelihood") for s in samples]
-        ll_out = adapter.loglikelihood(ll_reqs)
-        lps = [lp for lp, _g in ll_out]
-        exact_greedy_ll = [1.0 if g else 0.0 for _lp, g in ll_out]
-
         if run_generation:
-            gen_reqs = [
-                _make_inst((s.prompt, {"until": ["\n", "."], "max_gen_toks": max_gen_toks}),
-                           "generate_until")
-                for s in samples
-            ]
-            gens = adapter.generate_until(gen_reqs)
-            ems = [
-                1.0 if g.strip() == s.target.strip() else 0.0
-                for g, s in zip(gens, samples, strict=True)
-            ]
+            lps = []
+            ems = []
+            for s in samples:
+                lp_val, gen_txt = _score_and_generate_needle_single_prefill(
+                    adapter, s, max_gen_toks=max_gen_toks
+                )
+                lps.append(lp_val)
+                ems.append(1.0 if gen_txt.strip() == s.target.strip() else 0.0)
         else:
-            ems = exact_greedy_ll
+            ll_reqs = [_make_inst((s.prompt, s.target), "loglikelihood") for s in samples]
+            ll_out = adapter.loglikelihood(ll_reqs)
+            lps = [lp for lp, _g in ll_out]
+            ems = [1.0 if g else 0.0 for _lp, g in ll_out]
 
         for s, lp, em in zip(samples, lps, ems, strict=True):
             all_lps.append(lp)

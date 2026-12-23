@@ -258,3 +258,86 @@ def test_logits_to_keep_and_score_batch_parity() -> None:
             lp_ref = float(pred.gather(-1, tgt.unsqueeze(-1)).squeeze(-1).sum().item())
             assert abs(lp_got - lp_ref) < 1e-5, f"{label} _score_batch diff={abs(lp_got - lp_ref)}"
             assert g_got == bool(torch.equal(pred.argmax(-1), tgt))
+
+
+@pytest.mark.cpu
+def test_batched_rolling_stop_string_and_needle_snapshot_parity() -> None:
+    from src.eval.probes import _score_and_generate_needle_single_prefill, evaluate_needle_probe
+    from src.model import toy_loop_config
+
+    tok = load_tokenizer(TOKENIZER_PATH)
+    roll_reqs = [
+        _inst(("First short document for rolling batching.",), "loglikelihood_rolling"),
+        _inst(
+            ("Second slightly longer document to exercise multi-window rolling batching "
+             "across padded batches with exact doc_id isolation.",),
+            "loglikelihood_rolling",
+        ),
+        _inst(("Third doc.",), "loglikelihood_rolling"),
+    ]
+    needle_prompts = generate_needle_prompts(
+        tok, lengths=(160,), n_prompts=3, seed=4321, min_distance=129
+    )
+
+    for label, builder in (
+        ("toy_loop", lambda: LoopedTransformerLM(toy_loop_config("loop_mup", lpt_window=16))),
+        ("toy_hero", lambda: LoopedTransformerLM(toy_hero_config("loop_mup", lpt_window=16))),
+    ):
+        torch.manual_seed(17)
+        model = builder().eval()
+        if getattr(model, "engram", None) is not None:
+            with torch.no_grad():
+                model.engram.conv_weight.normal_(0.0, 0.2)
+
+        lm_b1 = TinyLLMLM(model, tok, device="cpu", batch_size=1, max_length=256)
+        lm_b4 = TinyLLMLM(model, tok, device="cpu", batch_size=4, max_length=256)
+
+        # 1. Batched loglikelihood_rolling matches batch_size=1 within < 1e-5.
+        r1 = lm_b1.loglikelihood_rolling(roll_reqs)
+        r4 = lm_b4.loglikelihood_rolling(roll_reqs)
+        for v1, v4 in zip(r1, r4, strict=True):
+            assert abs(v1 - v4) < 1e-5, f"{label} rolling batch diff={abs(v1 - v4):.3e}"
+
+        # 2. Multi-token stop-string truncation matches naive reference.
+        prompt = "def hello(x):"
+        stop_list = ["\n\n", "."]
+        gen_got = lm_b1.generate_until(
+            [_inst((prompt, {"until": stop_list, "max_gen_toks": 12}), "generate_until")]
+        )[0]
+        cur = list(tok.encode(prompt).ids)
+        naive_ids: list[int] = []
+        for _ in range(12):
+            with torch.no_grad():
+                lg, _ = model(torch.tensor([cur], dtype=torch.int64))
+            nxt = int(lg[0, -1, :].argmax(-1).item())
+            if nxt == EOS_TOKEN_ID:
+                break
+            naive_ids.append(nxt)
+            cur.append(nxt)
+            txt = tok.decode(naive_ids)
+            if any(s in txt for s in stop_list):
+                break
+        expected = tok.decode(naive_ids)
+        best: int | None = None
+        for s in stop_list:
+            idx = expected.find(s)
+            if idx != -1 and (best is None or idx < best):
+                best = idx
+        if best is not None:
+            expected = expected[:best]
+        assert gen_got == expected, f"{label} stop-string mismatch: {gen_got!r} != {expected!r}"
+
+        # 3. Single-prefill Needle snapshot/restore parity vs separate loglikelihood+generate_until.
+        for s in needle_prompts[160]:
+            lp_ref, _g = lm_b1.loglikelihood([_inst((s.prompt, s.target), "loglikelihood")])[0]
+            gen_ref = lm_b1.generate_until(
+                [_inst((s.prompt, {"until": ["\n", "."], "max_gen_toks": 8}), "generate_until")]
+            )[0]
+            lp_got, gen_got = _score_and_generate_needle_single_prefill(
+                lm_b1, s, max_gen_toks=8
+            )
+            assert abs(lp_got - lp_ref) < 1e-5, f"{label} needle lp diff={abs(lp_got - lp_ref)}"
+            assert gen_got == gen_ref, f"{label} needle gen mismatch: {gen_got!r} != {gen_ref!r}"
+
+        probe_res = evaluate_needle_probe(lm_b1, needle_prompts, max_gen_toks=8)
+        assert probe_res["n_dist_gt_128"] == 3

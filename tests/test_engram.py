@@ -402,3 +402,106 @@ def test_toy_hero_sm75_overfit_and_unplug() -> None:
         f"alpha={tel['alpha_mean']:.3f}+/-{tel['alpha_std']:.3f} | "
         f"gn_bb={gn_bb:.3e} gn_eng={gn_eng:.3e} | {elapsed_s:.2f}s | peak={peak_mib:.1f} MiB"
     )
+
+
+@pytest.mark.cpu
+def test_portable_cudart_path_and_precomputed_masks_exact(monkeypatch: pytest.MonkeyPatch) -> None:
+    import inspect
+
+    from src.model import engram_offload
+    from src.model.engram import EngramLayer
+
+    src_text = inspect.getsource(engram_offload._find_cudart_path)
+    assert "/home/vihaan/" not in src_text
+    found = engram_offload._find_cudart_path()
+    assert isinstance(found, str) and "libcudart.so" in found
+
+    # Verify EngramLayer.forward skips compute_ngram_indices when precomputed masks are passed.
+    torch.manual_seed(0)
+    cfg = toy_hero_config("loop_mup")
+    eng = EngramLayer(cfg).eval()
+    h = torch.randn(2, 16, cfg.d_model)
+    ids = torch.randint(3, 128, (2, 16), dtype=torch.int64)
+    ids[:, 7] = 2
+    _, _, doc_id, _ = compute_doc_pos_targets(
+        torch.cat([ids, torch.full((2, 1), 3, dtype=torch.int64)], dim=1), eos_token_id=2
+    )
+    with torch.no_grad():
+        ref = eng(h, input_ids=ids, doc_id=doc_id)
+        flat_idx, v2, v3 = eng.compute_ngram_indices(ids, doc_id=doc_id)
+        e_raw = F.embedding(flat_idx, eng.e_flat.weight)
+
+    calls = [0]
+    orig_compute = eng.compute_ngram_indices
+
+    def _counting_compute(*args, **kwargs):
+        calls[0] += 1
+        return orig_compute(*args, **kwargs)
+
+    monkeypatch.setattr(eng, "compute_ngram_indices", _counting_compute)
+    with torch.no_grad():
+        got = eng(
+            h,
+            input_ids=ids,
+            doc_id=doc_id,
+            precomputed_e_raw=e_raw,
+            precomputed_valid_masks=(v2, v3),
+        )
+    assert calls[0] == 0
+    assert (ref - got).abs().max().item() == 0.0
+
+
+@pytest.mark.cpu
+def test_offload_gated_unique_and_gaterq_staging_exact(monkeypatch: pytest.MonkeyPatch) -> None:
+    torch.manual_seed(1)
+    w = torch.randn(256, 32, dtype=torch.float32) * 0.05
+    tbl = EngramOffloadTable(w, storage_dtype=torch.float16, backend="pinned_h2d", device="cpu")
+
+    # Small batch (< 1024) must bypass torch.unique.
+    unique_calls = [0]
+    orig_unique = torch.unique
+
+    def _counting_unique(*args, **kwargs):
+        unique_calls[0] += 1
+        return orig_unique(*args, **kwargs)
+
+    monkeypatch.setattr(torch, "unique", _counting_unique)
+    small_idx = torch.randint(0, 256, (1, 16, 16), dtype=torch.int64)  # 256 < 1024
+    out_small = tbl.lookup(small_idx, out_dtype=torch.float32)
+    assert unique_calls[0] == 0
+    ref_small = F.embedding(small_idx, w.to(torch.float16).float())
+    assert (out_small - ref_small).abs().max().item() == 0.0
+
+    # Large sync batch (>= 1024, stream=None) must use torch.unique and match exactly.
+    big_idx = torch.randint(0, 64, (2, 64, 16), dtype=torch.int64)  # 2048 >= 1024, heavy dups
+    out_big = tbl.lookup(big_idx, out_dtype=torch.float32)
+    assert unique_calls[0] == 1
+    ref_big = F.embedding(big_idx, w.to(torch.float16).float())
+    assert (out_big - ref_big).abs().max().item() == 0.0
+
+    # When stream is not None, torch.unique must be bypassed even for >= 1024 indices.
+    unique_calls[0] = 0
+    out_stream = tbl.lookup(big_idx, stream="fake_stream", out_dtype=torch.float32)  # type: ignore[arg-type]
+    assert unique_calls[0] == 0
+    assert (out_stream - ref_big).abs().max().item() == 0.0
+
+    # GateRQEngramTable.lookup_selective staging reuse & exact parity (both alpha=None & mask).
+    grq = GateRQEngramTable(w, device="cpu")
+    base = grq.lookup_1bit(small_idx, out_dtype=torch.float32)
+    # Reference without staging
+    idx_cpu = small_idx.reshape(-1)
+    ref_res = (grq.host_res_q[idx_cpu].float() * grq.host_res_scale[idx_cpu].float().unsqueeze(1))
+    ref_all = base + ref_res.view(*small_idx.shape, 32)
+    got_all = grq.lookup_selective(small_idx, alpha_t=None, out_dtype=torch.float32)
+    assert (got_all - ref_all).abs().max().item() == 0.0
+    buf_ptr = grq._sel_q_cpu.data_ptr() if grq._sel_q_cpu is not None else None
+    assert buf_ptr is not None
+
+    alpha_t = torch.zeros((1, 16, 1), dtype=torch.float32)
+    alpha_t[:, :3, :] = 0.9
+    got_sel = grq.lookup_selective(
+        small_idx, alpha_t=alpha_t, threshold=0.5, out_dtype=torch.float32
+    )
+    assert grq._sel_q_cpu is not None and grq._sel_q_cpu.data_ptr() == buf_ptr
+    assert (got_sel[:, :3] - ref_all[:, :3]).abs().max().item() == 0.0
+    assert (got_sel[:, 3:] - base[:, 3:]).abs().max().item() == 0.0

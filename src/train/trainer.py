@@ -13,6 +13,8 @@ from __future__ import annotations
 
 import math
 import random
+import signal
+import threading
 import time
 import warnings
 from collections.abc import Callable
@@ -267,6 +269,7 @@ class Stage1Trainer:
 
         self.step = 0
         self.tokens_seen = 0
+        self._stop_requested = False
 
     def eval_validation(self, *, seq_len: int | None = None) -> tuple[float, float]:
         """Run validation BPB using the compiled eval graph and cached static val batches."""
@@ -396,182 +399,206 @@ class Stage1Trainer:
         last_val_bpb: float | None = None
         last_val_step: int | None = None
 
-        while self.step < target_end:
-            step_t0 = time.perf_counter()
-            prev_loader_state = self.loader.state_dict()
-            step_batch = self.loader.next_batch()
-            phase = int(step_batch["phase"])
-            if "raw_u16" in step_batch:
-                raw_gpu = self._transfer(step_batch["raw_u16"])
-                inp_all, tgt_all, doc_all, pos_all = compute_doc_pos_targets_torch(
-                    raw_gpu, eos_token_id=self.curriculum_cfg.eos_token_id
-                )
-                step_batch = {
-                    "step": step_batch["step"],
-                    "phase": phase,
-                    "input_ids": inp_all,
-                    "targets": tgt_all,
-                    "doc_ids": doc_all,
-                    "pos_ids": pos_all,
-                    "pool_names": step_batch["pool_names"],
-                }
-            seq_len = int(step_batch["input_ids"].shape[1])
-            bsz = int(step_batch["input_ids"].shape[0])
-            mb = self.config.micro_batch_2k if seq_len <= 2048 else self.config.micro_batch_8k
-            if bsz % mb != 0:
-                mb = bsz
-            grad_accum = bsz // mb
+        self._stop_requested = False
+        installed_sigterm = False
+        prev_sigterm: Any = None
+        if threading.current_thread() is threading.main_thread():
 
-            # Use 1-indexed schedule step so step 0 runs with warmup > 0 and final step reaches 0.
-            lr_mult = self.schedule.apply_lr(self.optimizer, self.step + 1)
-            lr_adamw = self.config.adamw_lr * lr_mult
-            lr_muon = self.config.muon_lr * lr_mult if self.config.optimizer != "adamw" else 0.0
+            def _handle_sigterm(_signum: int, _frame: Any) -> None:
+                # Only set a flag here — torch.save / volume.commit() are NOT signal-safe.
+                self._stop_requested = True
 
-            self.optimizer.zero_grad(set_to_none=True)
-            runner = self._get_runner(seq_len)
-            loss_accum_t = torch.zeros((), dtype=torch.float32, device=self.device)
+            prev_sigterm = signal.signal(signal.SIGTERM, _handle_sigterm)
+            installed_sigterm = True
 
-            # Inner micro-batch loop: ZERO .item() GPU syncs.
-            for mb_batch in iter_micro_batches(step_batch, mb):
-                inp = self._transfer(mb_batch["input_ids"])
-                tgt = self._transfer(mb_batch["targets"])
-                doc_id = self._transfer(mb_batch["doc_ids"])
-                pos_id = self._transfer(mb_batch["pos_ids"])
-
-                fwd_kwargs: dict[str, Any] = {
-                    "pos_id": pos_id,
-                    "doc_id": doc_id,
-                    "targets": tgt,
-                    "return_logits": False,
-                }
-                if self.config.use_compile and self.config.attn_backend == "flex":
-                    mb_bsz, mb_len = inp.shape
-                    fwd_kwargs["causal_block_mask"] = build_causal_flex_block_mask(
-                        bsz=mb_bsz,
-                        t_q=mb_len,
-                        t_k=mb_len,
-                        doc_id=doc_id,
-                        device=self.device,
+        try:
+            while self.step < target_end:
+                step_t0 = time.perf_counter()
+                prev_loader_state = self.loader.state_dict()
+                step_batch = self.loader.next_batch()
+                phase = int(step_batch["phase"])
+                if "raw_u16" in step_batch:
+                    raw_gpu = self._transfer(step_batch["raw_u16"])
+                    inp_all, tgt_all, doc_all, pos_all = compute_doc_pos_targets_torch(
+                        raw_gpu, eos_token_id=self.curriculum_cfg.eos_token_id
                     )
-                    if (
-                        isinstance(self.model, LoopedTransformerLM)
-                        and self.model.config.n_loops >= 2
-                    ):
-                        fwd_kwargs["lpt_block_mask"] = _build_lpt_flex_block_mask(
+                    step_batch = {
+                        "step": step_batch["step"],
+                        "phase": phase,
+                        "input_ids": inp_all,
+                        "targets": tgt_all,
+                        "doc_ids": doc_all,
+                        "pos_ids": pos_all,
+                        "pool_names": step_batch["pool_names"],
+                    }
+                seq_len = int(step_batch["input_ids"].shape[1])
+                bsz = int(step_batch["input_ids"].shape[0])
+                mb = self.config.micro_batch_2k if seq_len <= 2048 else self.config.micro_batch_8k
+                if bsz % mb != 0:
+                    mb = bsz
+                grad_accum = bsz // mb
+
+                # 1-indexed schedule step so step 0 warms up > 0 and final step reaches 0.
+                lr_mult = self.schedule.apply_lr(self.optimizer, self.step + 1)
+                lr_adamw = self.config.adamw_lr * lr_mult
+                lr_muon = self.config.muon_lr * lr_mult if self.config.optimizer != "adamw" else 0.0
+
+                self.optimizer.zero_grad(set_to_none=True)
+                runner = self._get_runner(seq_len)
+                loss_accum_t = torch.zeros((), dtype=torch.float32, device=self.device)
+
+                # Inner micro-batch loop: ZERO .item() GPU syncs.
+                for mb_batch in iter_micro_batches(step_batch, mb):
+                    inp = self._transfer(mb_batch["input_ids"])
+                    tgt = self._transfer(mb_batch["targets"])
+                    doc_id = self._transfer(mb_batch["doc_ids"])
+                    pos_id = self._transfer(mb_batch["pos_ids"])
+
+                    fwd_kwargs: dict[str, Any] = {
+                        "pos_id": pos_id,
+                        "doc_id": doc_id,
+                        "targets": tgt,
+                        "return_logits": False,
+                    }
+                    if self.config.use_compile and self.config.attn_backend == "flex":
+                        mb_bsz, mb_len = inp.shape
+                        fwd_kwargs["causal_block_mask"] = build_causal_flex_block_mask(
                             bsz=mb_bsz,
                             t_q=mb_len,
-                            lpt_window=self.model.config.lpt_window,
+                            t_k=mb_len,
                             doc_id=doc_id,
                             device=self.device,
                         )
+                        if (
+                            isinstance(self.model, LoopedTransformerLM)
+                            and self.model.config.n_loops >= 2
+                        ):
+                            fwd_kwargs["lpt_block_mask"] = _build_lpt_flex_block_mask(
+                                bsz=mb_bsz,
+                                t_q=mb_len,
+                                lpt_window=self.model.config.lpt_window,
+                                doc_id=doc_id,
+                                device=self.device,
+                            )
 
-                if use_bf16:
-                    with torch.amp.autocast("cuda", dtype=torch.bfloat16):
+                    if use_bf16:
+                        with torch.amp.autocast("cuda", dtype=torch.bfloat16):
+                            _logits, mb_loss = runner(inp, **fwd_kwargs)
+                    else:
                         _logits, mb_loss = runner(inp, **fwd_kwargs)
-                else:
-                    _logits, mb_loss = runner(inp, **fwd_kwargs)
 
-                assert mb_loss is not None
-                scaled_loss = mb_loss / float(grad_accum)
-                scaled_loss.backward()
-                loss_accum_t = loss_accum_t + scaled_loss.detach().float()
+                    assert mb_loss is not None
+                    scaled_loss = mb_loss / float(grad_accum)
+                    scaled_loss.backward()
+                    loss_accum_t = loss_accum_t + scaled_loss.detach().float()
 
-            # Single combined GPU->CPU sync per optimizer step for loss & fused grad norms.
-            grad_norm, gn_bb, gn_eng, clipped, loss_val = _compute_grad_norm_and_clip(
-                self.model, self.config.grad_clip, loss_tensor=loss_accum_t
-            )
-            if math.isfinite(grad_norm) and grad_norm > max_grad_norm:
-                max_grad_norm = grad_norm
-            if grad_norm > self.watchdog.spike_threshold:
-                spike_steps += 1
-
-            try:
-                est_usd = self.watchdog.check_step(
-                    step=self.step, loss=loss_val, grad_norm=grad_norm
+                # Single combined GPU->CPU sync per optimizer step for loss & fused grad norms.
+                grad_norm, gn_bb, gn_eng, clipped, loss_val = _compute_grad_norm_and_clip(
+                    self.model, self.config.grad_clip, loss_tensor=loss_accum_t
                 )
-            except (TrainingAbortError, BudgetExceededError) as exc:
-                self.loader.load_state_dict(prev_loader_state)
-                self._save(milestone_name=f"emergency_step_{self.step:06d}.pt")
+                if math.isfinite(grad_norm) and grad_norm > max_grad_norm:
+                    max_grad_norm = grad_norm
+                if grad_norm > self.watchdog.spike_threshold:
+                    spike_steps += 1
+
+                try:
+                    est_usd = self.watchdog.check_step(
+                        step=self.step, loss=loss_val, grad_norm=grad_norm
+                    )
+                except (TrainingAbortError, BudgetExceededError) as exc:
+                    self.loader.load_state_dict(prev_loader_state)
+                    self._save(milestone_name=f"emergency_step_{self.step:06d}.pt")
+                    self.logger.log(
+                        {
+                            "step": self.step,
+                            "tokens_seen": self.tokens_seen,
+                            "phase": phase,
+                            "seq_len": seq_len,
+                            "train_loss": loss_val,
+                            "grad_norm": grad_norm,
+                            "clipped": clipped,
+                            "elapsed_s": round(time.perf_counter() - t_start, 3),
+                            "git_sha": self.git_sha,
+                            "config_sha": self.config_sha,
+                            "abort_reason": str(exc),
+                        }
+                    )
+                    raise
+
+                self.optimizer.step()
+                self.step += 1
+                self.tokens_seen += bsz * seq_len
+                steps_completed += 1
+                last_loss = loss_val
+
+                self.ema.maybe_update(self.model, self.step)
+
+                val_loss = None
+                val_bpb = None
+                if (
+                    self.val_pool is not None
+                    and self.tokenizer is not None
+                    and self.config.eval_every > 0
+                    and (
+                        self.step % self.config.eval_every == 0
+                        or self.step == self.config.total_steps
+                    )
+                ):
+                    val_loss, val_bpb = self.eval_validation(seq_len=min(seq_len, 2048))
+                    last_val_loss = val_loss
+                    last_val_bpb = val_bpb
+                    last_val_step = self.step
+
+                step_ms = (time.perf_counter() - step_t0) * 1000.0
+                tok_per_s = (bsz * seq_len) / max(1e-6, step_ms / 1000.0)
                 self.logger.log(
                     {
                         "step": self.step,
                         "tokens_seen": self.tokens_seen,
                         "phase": phase,
                         "seq_len": seq_len,
-                        "train_loss": loss_val,
-                        "grad_norm": grad_norm,
+                        "train_loss": round(loss_val, 6),
+                        "val_loss": round(val_loss, 6) if val_loss is not None else None,
+                        "val_bpb": round(val_bpb, 6) if val_bpb is not None else None,
+                        "lr_adamw": lr_adamw,
+                        "lr_muon": lr_muon,
+                        "grad_norm": round(grad_norm, 6),
+                        "grad_norm_backbone": round(gn_bb, 6),
+                        "grad_norm_engram": round(gn_eng, 6),
                         "clipped": clipped,
+                        "tok_per_s": round(tok_per_s, 1),
+                        "step_ms": round(step_ms, 2),
                         "elapsed_s": round(time.perf_counter() - t_start, 3),
+                        "est_usd": round(est_usd, 6),
                         "git_sha": self.git_sha,
                         "config_sha": self.config_sha,
-                        "abort_reason": str(exc),
                     }
                 )
-                raise
 
-            self.optimizer.step()
-            self.step += 1
-            self.tokens_seen += bsz * seq_len
-            steps_completed += 1
-            last_loss = loss_val
+                milestone: str | None = None
+                if self.step == self.config.pre_cooldown_step:
+                    milestone = f"step_{self.step:06d}.pt"
+                elif self.step == self.config.total_steps:
+                    milestone = f"step_{self.step:06d}.pt"
 
-            self.ema.maybe_update(self.model, self.step)
-
-            val_loss = None
-            val_bpb = None
-            if (
-                self.val_pool is not None
-                and self.tokenizer is not None
-                and self.config.eval_every > 0
-                and (
-                    self.step % self.config.eval_every == 0
-                    or self.step == self.config.total_steps
+                should_ckpt = (
+                    milestone is not None
+                    or (self.config.ckpt_every > 0 and self.step % self.config.ckpt_every == 0)
                 )
-            ):
-                val_loss, val_bpb = self.eval_validation(seq_len=min(seq_len, 2048))
-                last_val_loss = val_loss
-                last_val_bpb = val_bpb
-                last_val_step = self.step
+                is_final_step = self.step == self.config.total_steps
+                if should_ckpt:
+                    self._save(milestone_name=milestone, notify=not is_final_step)
 
-            step_ms = (time.perf_counter() - step_t0) * 1000.0
-            tok_per_s = (bsz * seq_len) / max(1e-6, step_ms / 1000.0)
-            self.logger.log(
-                {
-                    "step": self.step,
-                    "tokens_seen": self.tokens_seen,
-                    "phase": phase,
-                    "seq_len": seq_len,
-                    "train_loss": round(loss_val, 6),
-                    "val_loss": round(val_loss, 6) if val_loss is not None else None,
-                    "val_bpb": round(val_bpb, 6) if val_bpb is not None else None,
-                    "lr_adamw": lr_adamw,
-                    "lr_muon": lr_muon,
-                    "grad_norm": round(grad_norm, 6),
-                    "grad_norm_backbone": round(gn_bb, 6),
-                    "grad_norm_engram": round(gn_eng, 6),
-                    "clipped": clipped,
-                    "tok_per_s": round(tok_per_s, 1),
-                    "step_ms": round(step_ms, 2),
-                    "elapsed_s": round(time.perf_counter() - t_start, 3),
-                    "est_usd": round(est_usd, 6),
-                    "git_sha": self.git_sha,
-                    "config_sha": self.config_sha,
-                }
-            )
-
-            milestone: str | None = None
-            if self.step == self.config.pre_cooldown_step:
-                milestone = f"step_{self.step:06d}.pt"
-            elif self.step == self.config.total_steps:
-                milestone = f"step_{self.step:06d}.pt"
-
-            should_ckpt = (
-                milestone is not None
-                or (self.config.ckpt_every > 0 and self.step % self.config.ckpt_every == 0)
-            )
-            is_final_step = self.step == self.config.total_steps
-            if should_ckpt:
-                self._save(milestone_name=milestone, notify=not is_final_step)
+                if self._stop_requested and self.step < target_end:
+                    if not should_ckpt:
+                        self._save(
+                            milestone_name=f"emergency_sigterm_step_{self.step:06d}.pt",
+                            notify=True,
+                        )
+                    break
+        finally:
+            if installed_sigterm:
+                signal.signal(signal.SIGTERM, prev_sigterm)
 
         if self.step == self.config.total_steps:
             self.logger.flush()
@@ -597,4 +624,5 @@ class Stage1Trainer:
             "last_val_step": last_val_step,
             "elapsed_s": round(time.perf_counter() - t_start, 3),
             "config_sha": self.config_sha,
+            "stopped_early": bool(self._stop_requested),
         }

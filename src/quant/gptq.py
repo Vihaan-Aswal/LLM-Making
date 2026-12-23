@@ -20,7 +20,6 @@ from src.model.looped import LoopedTransformerLM
 from src.quant.int4 import (
     INT4_QMAX,
     iter_quantizable_linears,
-    pack_int4_g128,
     pack_qint_and_scales,
     quantize_group_int4,
 )
@@ -261,6 +260,7 @@ def quantize_rtn(
     *,
     group_size: int = 128,
     backend: QuantBackend = "fake_quant",
+    in_place: bool = False,
 ) -> tuple[nn.Module, QuantAuditStats]:
     """Pure group-128 symmetric INT4 [-7, 7] round-to-nearest baseline."""
     return quantize_model(
@@ -269,6 +269,7 @@ def quantize_rtn(
         calib_batches=None,
         group_size=group_size,
         backend=backend,
+        in_place=in_place,
     )
 
 
@@ -280,14 +281,15 @@ def quantize_model(
     group_size: int = 128,
     damp_perc: float = 0.01,
     backend: QuantBackend = "fake_quant",
+    in_place: bool = False,
 ) -> tuple[nn.Module, QuantAuditStats]:
-    """Deep-copy model, fold P7a if needed, and quantize hidden linears with INT4 g128."""
+    """Optionally deep-copy model, fold P7a if needed, and quantize hidden linears."""
     if method not in ("rtn", "gptq_1step", "trajectory_gptq"):
         raise ValueError(f"Unsupported quant method={method!r}")
     if backend not in ("fake_quant", "triton_w4"):
         raise ValueError(f"Unsupported quant backend={backend!r}")
 
-    q_model = copy.deepcopy(model)
+    q_model = model if in_place else copy.deepcopy(model)
     _maybe_fold_p7a(q_model)
 
     hessians: dict[str, torch.Tensor] | None = None
@@ -308,8 +310,8 @@ def quantize_model(
         fp32_bytes += w.numel() * 4
 
         if method == "rtn":
-            w_deq, _q_i, _sc = quantize_group_int4(w, group_size=group_size)
-            qw_packed, sc_fp16 = pack_int4_g128(w, group_size=group_size)
+            w_deq, q_i, sc = quantize_group_int4(w, group_size=group_size)
+            qw_packed, sc_fp16 = pack_qint_and_scales(q_i, sc)
             mse = float((w.float() - w_deq).pow(2).mean().item())
             bumps = 0
         else:

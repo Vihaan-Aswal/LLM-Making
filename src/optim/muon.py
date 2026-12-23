@@ -136,6 +136,9 @@ class ShapeBatchedMuon(torch.optim.Optimizer):
         }
         super().__init__(params, defaults)
         self._u_scratch: dict[tuple[int, tuple[int, int]], torch.Tensor] = {}
+        self._scalar_bufs: dict[
+            tuple[torch.device, torch.dtype], tuple[torch.Tensor, torch.Tensor]
+        ] = {}
         self._build_bmm_groups()
 
     def _build_bmm_groups(self) -> None:
@@ -260,21 +263,23 @@ class ShapeBatchedMuon(torch.optim.Optimizer):
                     # All tensors in a canonical (r, c) bucket share max(m, n) == c.
                     scale = 0.2 * math.sqrt(c_dim)
                     cwd_fn = _get_cwd_update_fn(is_cuda=u_buf.is_cuda)
-                    scalar_cache: dict[
-                        tuple[torch.device, torch.dtype], tuple[torch.Tensor, torch.Tensor]
-                    ] = {}
+                    updated_keys: set[tuple[torch.device, torch.dtype]] = set()
                     for i, (p, tr) in enumerate(zip(active_p, active_tr, strict=True)):
                         o_raw = o_batch[i].transpose(-2, -1) if tr else o_batch[i]
                         if wd != 0.0:
                             s_key = (p.device, p.dtype)
-                            pair = scalar_cache.get(s_key)
+                            pair = self._scalar_bufs.get(s_key)
                             if pair is None:
                                 pair = (
-                                    torch.tensor(1.0 - lr * wd, device=p.device, dtype=p.dtype),
-                                    torch.tensor(-lr * scale, device=p.device, dtype=p.dtype),
+                                    torch.empty((), device=p.device, dtype=p.dtype),
+                                    torch.empty((), device=p.device, dtype=p.dtype),
                                 )
-                                scalar_cache[s_key] = pair
+                                self._scalar_bufs[s_key] = pair
                             decay_keep_t, neg_lr_scale_t = pair
+                            if s_key not in updated_keys:
+                                decay_keep_t.fill_(1.0 - lr * wd)
+                                neg_lr_scale_t.fill_(-lr * scale)
+                                updated_keys.add(s_key)
                             cwd_fn(p, o_raw, decay_keep_t, neg_lr_scale_t)
                         else:
                             o_dir = o_raw.to(dtype=p.dtype)
