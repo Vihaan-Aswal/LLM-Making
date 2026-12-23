@@ -57,7 +57,12 @@ Single source of truth for the complete **Stage 1 push-button launch sequence** 
     - **Steady-State Speed:** P1 `2K` **`439.0K tok/s`** (`597.1 ms`), P2 `8K` **`320.6K tok/s`** (`817.6 ms`), P3 `2K` **`393.1K tok/s`** (`666.9 ms`), P3 `8K` **`328.4K tok/s`** (`798.3 ms`); `peak_vram_gb=32.04 GB`; `max_grad_norm=9.0468` (`9` spikes: steps `1–7, 267, 2104`).
     - **Month 1 Remaining Headroom (`$17.62 / $30.00` used → `$12.38` free):** **`Arm 1` (`~$8.6–$9.0`, `max_job_usd=10.5`) fits safely under `$28–$29`!** Shift `P7a–b` (`~$1.1`) to Month 2 for a `~$2+` Month 1 buffer.
     - Outputs: `logs/arm0_dense_adamw_summary.json`, `logs/s1_arm0_dense_adamw_metrics.jsonl`
-  - [ ] `uv run modal run scripts/modal_train_s1.py --config configs/arm1_dense_muon.yaml` *(locked `ADR-010`: `polar5`, `6.0e-4 / 1.5e-3`, `max_job_usd=10.5`, est. `~$8.6–$9.0`)*
+  - [x] **`Arm 1` (`s1_arm1_dense_muon`, `9,537` steps / `2,500,067,328` tok, `H100 80GB`):**
+    - Completed cleanly in **1 container (`0` resumes)**: `ap-I0SUKSO55MOL9hZoXmiBpn` (`1h54m56s`, `est_usd=$9.03346`; prior aborted step-20 run `ap-Wgo6oNURVtKEdLSwdrfRTr` `$0.0334`).
+    - **Final Validation:** raw `step_009537` `val_bpb=0.940871` (`val_loss=2.796714`) vs. **`ema_final.pt` `val_bpb=0.940578` (`val_loss=2.795841`, `-0.000293` BPB — winner!)**; **`Δ = -0.023001` BPB vs. `Arm 0` (`0.963579`)**; exact `9,537/9,537` contiguous deduplicated steps.
+    - **Steady-State Speed & Stability:** P1 `2K` `385.8K tok/s` (`679.5 ms`), P2 `8K` `288.4K tok/s` (`908.8 ms`), P3 `2K` `357.1K tok/s` (`734.1 ms`), P3 `8K` `299.0K tok/s` (`876.8 ms`); `peak_vram_gb=31.65 GB`; `max_grad_norm=8.4605` (`0` spikes `>10.0`; `24` warmup norms `>5.0`, max step `297`).
+    - **Month 1 Closing Balance:** **`$26.95 / $30.00` metered (`$0.00` billed)** — Month 1 cloud compute sealed safely below `$29`! Local `$0` `M12`/`M13`/`M14` evals on `Arm 0` vs. `Arm 1` ready immediately; `P7a–b` + `Arm 2`–`Arm 4` queued for Month 2.
+    - Outputs: `logs/arm1_dense_muon_summary.json`, `logs/s1_arm1_dense_muon_metrics.jsonl`
 
 - [ ] **4. `M09` Loop Pilots (`P7a–b` → lock `ADR-011`) + Full `Arm 2` *(End of Month 1, est. `~$25.19 / $30.00`)*:**
   - `uv run modal run scripts/modal_pilots.py --group loop --optimizer <ADR010_OPT> --adamw-lr <BEST_ADAMW> --muon-lr <BEST_MUON>` *(cap `$1.60`, est. `~$1.05`)*
@@ -99,3 +104,4 @@ Single source of truth for the complete **Stage 1 push-button launch sequence** 
 | `M07` `muon_low` (`P5-low-a/b`, `H100`) | `ap-GwVTQo4YvfbG6Ka4ddiCOX` | `13m9s`; `7.5e-4` (`1.1972`), `3.75e-4` (`1.2364`), `~392K tok/s`; **locked `1.5e-3` as strictly interior winner** | `$1.007` (`$0.00` billed) |
 | `M07` Group C (`P6` NorMuon + NS5, `H100`) | `ap-h9t00fKlqSmUJuwUuFJ1ig` | `6m52s`; `val_bpb=1.182876` (`+0.002516` vs Polar5); **locked `ADR-010`: `polar5`, `6.0e-4 / 1.5e-3`** | `$0.518` (`$0.00` billed) |
 | `M07` `Arm 0` (`Dense AdamW 6e-4`, `9,537` steps, `H100`) | `ap-hG0l3ix27fEMGddbhj9Uk2` + `ap-puWiSrhFn52lb8lyASrBTI` + `ap-r75nQuDJ78hUFbUG3jEV3k` | `9,537/9,537` exact (`2.5001B` tok); **`ema_final` `val_bpb=0.963579`** (raw `0.963808`); P1 `439.0K tok/s`; `32.04 GB` peak; `9` spikes | `~$8.551` (`$0.00` billed) |
+| `M07` `Arm 1` (`Dense Polar5 1.5e-3`, `9,537` steps, `H100`) | `ap-I0SUKSO55MOL9hZoXmiBpn` | `1h54m56s` (`0` resumes); `9,537/9,537` exact; **`ema_final` `val_bpb=0.940578` (`Δ=-0.023001` vs Arm 0)**; P1 `385.8K tok/s`; `31.65 GB` peak; `0` spikes `>10` | `$9.033` (`$0.00` billed) |

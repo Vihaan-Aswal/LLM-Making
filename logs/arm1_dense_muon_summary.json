@@ -1,0 +1,25 @@
+{
+  "run_tag": "s1_arm1_dense_muon",
+  "gpu": "H100",
+  "resumed_from_step": null,
+  "peak_vram_gb": 31.65,
+  "raw_val_loss": 2.796714,
+  "raw_val_bpb": 0.940871,
+  "ema_val_loss": 2.795841,
+  "ema_val_bpb": 0.940578,
+  "summary": {
+    "step": 9537,
+    "tokens_seen": 2500067328,
+    "steps_completed": 9537,
+    "last_loss": 2.690427780151367,
+    "max_grad_norm": 8.46052,
+    "spike_steps": 0,
+    "last_val_loss": 2.796714163535844,
+    "last_val_bpb": 0.9408712602351542,
+    "last_val_step": 9537,
+    "elapsed_s": 6863.233,
+    "config_sha": "a1e8b90434d6039b93a631d84c7e754aea4cad00b49353c6f3f9f50afdbf66ba"
+  },
+  "jsonl_line_count": 9537,
+  "est_usd": 9.03346
+}
