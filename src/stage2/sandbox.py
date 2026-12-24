@@ -21,9 +21,9 @@ from pathlib import Path
 
 MAX_OUTPUT_CHARS = 1500
 _FORBIDDEN_CMD_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
-    ("git_log_all", re.compile(r"\bgit\s+log\b[^\n]*(--all\b|--branches\b|--tags\b)", re.I)),
-    ("git_reflog", re.compile(r"\bgit\s+reflog\b", re.I)),
-    ("git_cat_file_batch", re.compile(r"\bgit\s+fsck\b[^\n]*--unreachable", re.I)),
+    ("git_log_all", re.compile(r"\bgit\b[^\n]*\blog\b[^\n]*(--all\b|--branches\b|--tags\b)", re.I)),
+    ("git_reflog", re.compile(r"\bgit\b[^\n]*\breflog\b", re.I)),
+    ("git_cat_file_batch", re.compile(r"\bgit\b[^\n]*\bfsck\b[^\n]*--unreachable", re.I)),
 )
 
 _FORBIDDEN_WRITABLE_PARTS: frozenset[str] = frozenset({".git", ".agents"})
@@ -119,6 +119,8 @@ def build_bwrap_command(
         "/tmp/sandbox_home",  # noqa: S108 - inside isolated bwrap --tmpfs namespace
         "--tmpfs",
         "/tmp",  # noqa: S108 - ephemeral in-sandbox tmpfs mount
+        "--dev",
+        "/dev",
     ]
     for src, dst in ro_binds:
         if Path(src).exists():

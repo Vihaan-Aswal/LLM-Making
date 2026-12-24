@@ -177,3 +177,43 @@ def test_mocked_multiturn_loop_and_tamper_proof_grading(tmp_path: Path) -> None:
     summary = summarize_results("mock", [res], peak_vram_mib=1800.0, total_wall_s=1.2)
     assert summary["overall_r_exec"] == 1.0
     assert summary["schema_validity_pct"] == 100.0
+
+
+@pytest.mark.cpu
+def test_chat_template_causal_key_order_matches_gbnf_all_5_tools() -> None:
+    expected_samples = [
+        (
+            {"name": "bash", "args": {"cmd": "echo hi", "timeout_s": 5}},
+            '<|tool_call|>{"name":"bash","args":{"cmd":"echo hi","timeout_s":5}}<|/tool_call|>',
+        ),
+        (
+            {"name": "read_file", "args": {"end_line": 10, "path": "a.py", "start_line": 1}},
+            '<|tool_call|>{"name":"read_file","args":'
+            '{"path":"a.py","start_line":1,"end_line":10}}<|/tool_call|>',
+        ),
+        (
+            {"name": "edit_file", "args": {"new_str": "b", "old_str": "a", "path": "a.py"}},
+            '<|tool_call|>{"name":"edit_file","args":'
+            '{"path":"a.py","old_str":"a","new_str":"b"}}<|/tool_call|>',
+        ),
+        (
+            {"name": "search_code", "args": {"path": ".", "pattern": "foo"}},
+            '<|tool_call|>{"name":"search_code","args":{"pattern":"foo","path":"."}}<|/tool_call|>',
+        ),
+        (
+            {"name": "load_skill", "args": {"name": "python-debug"}},
+            '<|tool_call|>{"name":"load_skill","args":{"name":"python-debug"}}<|/tool_call|>',
+        ),
+    ]
+    gbnf = build_tool_gbnf()
+    assert 'short-string ::= "\\"" char{0,160} "\\""' in gbnf
+    assert 'long-string ::= "\\"" char{0,1500} "\\""' in gbnf
+    for tc, expected_line in expected_samples:
+        rendered = render_messages(
+            [{"role": "user", "content": "x"}, {"role": "assistant", "tool_calls": [tc]}],
+            add_generation_prompt=False,
+        )
+        assert expected_line in rendered, f"Mismatch for {tc['name']}: {rendered!r}"
+        parsed = parse_tool_calls(expected_line)
+        assert parsed.valid_schema and len(parsed.calls) == 1
+        assert parsed.calls[0].name == tc["name"]

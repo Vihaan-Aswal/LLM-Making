@@ -107,14 +107,23 @@ def test_bwrap_command_construction_and_security_guards(tmp_path: Path) -> None:
     assert "--clearenv" in cmd
     assert "--ro-bind" in cmd
     assert "--tmpfs" in cmd
+    assert "--dev" in cmd
+    assert "/dev" in cmd
 
     # Anti-escape writable bind rejections (CVE-2026-25725).
     for bad in (REPO_ROOT, REPO_ROOT / "src", Path.home(), tmp_path / ".git", tmp_path / ".agents"):
         with pytest.raises(SandboxPolicyError):
             validate_writable_bind(bad, host_repo_root=REPO_ROOT, home_dir=Path.home())
 
-    # Trap #8 command policy rejections.
-    for bad_cmd in ("git log --all -p", "git log --branches", "git reflog show"):
+    # Trap #8 command policy rejections (including git -C / --git-dir bypasses).
+    for bad_cmd in (
+        "git log --all -p",
+        "git log --branches",
+        "git reflog show",
+        "git -C . log --all",
+        "git --git-dir=/tmp/g reflog",
+        "git --git-dir=/tmp/g fsck --unreachable",
+    ):
         with pytest.raises(SandboxPolicyError):
             validate_command_policy(bad_cmd)
     validate_command_policy("pytest -q tests/")
@@ -138,7 +147,7 @@ def test_bwrap_command_construction_and_security_guards(tmp_path: Path) -> None:
             run_sandboxed_bash("echo hi", workspace_dir=ws, host_repo_root=REPO_ROOT)
     else:
         res = run_sandboxed_bash(
-            "echo LIVE_BWRAP_OK && test ! -e /workspace/.git",
+            "echo hi 2>/dev/null && echo LIVE_BWRAP_OK && test ! -e /workspace/.git",
             workspace_dir=ws,
             host_repo_root=REPO_ROOT,
         )

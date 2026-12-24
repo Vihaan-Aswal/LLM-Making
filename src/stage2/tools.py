@@ -61,9 +61,9 @@ class ToolParseResult:
 def build_tool_gbnf() -> str:
     """Return GBNF grammar constraining optional assistant text + at most 1 5-Tool call.
 
-    Uses natural `"name"`-first key order (matching the tool signatures in the system
-    prompt) and caps to `(tool-call ws)?` (at most 1 tool call per turn) so autoregressive
-    models choose the intended tool before generating its arguments.
+    Uses natural `"name"`-first and causal inner-`args` key order matching
+    eval/chat_template.jinja verbatim, and splits short vs long string bounds to
+    prevent runaway JSON string truncation.
     """
     return "\n".join(
         [
@@ -74,27 +74,28 @@ def build_tool_gbnf() -> str:
             "call-body ::= call-bash | call-read | call-edit | call-search | call-skill",
             "",
             'call-bash ::= "{" ws "\\"name\\"" ws ":" ws "\\"bash\\"" ws "," ws '
-            '"\\"args\\"" ws ":" ws "{" ws "\\"cmd\\"" ws ":" ws string '
+            '"\\"args\\"" ws ":" ws "{" ws "\\"cmd\\"" ws ":" ws long-string '
             '(ws "," ws "\\"timeout_s\\"" ws ":" ws integer)? ws "}" ws "}"',
             'call-read ::= "{" ws "\\"name\\"" ws ":" ws "\\"read_file\\"" ws "," ws '
             '"\\"args\\"" ws ":" ws "{" ws '
-            '"\\"path\\"" ws ":" ws string ws "," ws '
+            '"\\"path\\"" ws ":" ws short-string ws "," ws '
             '"\\"start_line\\"" ws ":" ws integer ws "," ws '
             '"\\"end_line\\"" ws ":" ws integer ws "}" ws "}"',
             'call-edit ::= "{" ws "\\"name\\"" ws ":" ws "\\"edit_file\\"" ws "," ws '
             '"\\"args\\"" ws ":" ws "{" ws '
-            '"\\"path\\"" ws ":" ws string ws "," ws '
-            '"\\"old_str\\"" ws ":" ws string ws "," ws '
-            '"\\"new_str\\"" ws ":" ws string ws "}" ws "}"',
+            '"\\"path\\"" ws ":" ws short-string ws "," ws '
+            '"\\"old_str\\"" ws ":" ws long-string ws "," ws '
+            '"\\"new_str\\"" ws ":" ws long-string ws "}" ws "}"',
             'call-search ::= "{" ws "\\"name\\"" ws ":" ws "\\"search_code\\"" ws "," ws '
             '"\\"args\\"" ws ":" ws "{" ws '
-            '"\\"pattern\\"" ws ":" ws string '
-            '(ws "," ws "\\"path\\"" ws ":" ws string)? ws "}" ws "}"',
+            '"\\"pattern\\"" ws ":" ws short-string '
+            '(ws "," ws "\\"path\\"" ws ":" ws short-string)? ws "}" ws "}"',
             'call-skill ::= "{" ws "\\"name\\"" ws ":" ws "\\"load_skill\\"" ws "," ws '
             '"\\"args\\"" ws ":" ws "{" ws '
-            '"\\"name\\"" ws ":" ws string ws "}" ws "}"',
+            '"\\"name\\"" ws ":" ws short-string ws "}" ws "}"',
             "",
-            'string ::= "\\"" char* "\\""',
+            'short-string ::= "\\"" char{0,160} "\\""',
+            'long-string ::= "\\"" char{0,1500} "\\""',
             'char ::= [^"\\\\\\x7F\\x00-\\x1F] | "\\\\" (["\\\\/bfnrt] | "u" [0-9a-fA-F]{4})',
             'integer ::= ("0" | [1-9][0-9]*)',
             "ws ::= [ \\t\\n\\r]*",

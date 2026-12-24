@@ -5,7 +5,7 @@
 
 ## 1. Active Gates & Repo Snapshot
 *When to read: starting a session or checking current test/billing/cloud status.*
-- **Gates:** `uv run ruff check src/ tests/ scripts/` clean (`0` errors); `uv run pytest -m "not cloud" -q` (`102 passed` pre-Wave 1).
+- **Gates:** `uv run ruff check src/ tests/ scripts/` & `ruff --select S src/stage2/` clean (`0` errors); `uv run pytest -m "not cloud" -q` (`116 passed`).
 - **Modal Month 1 Close:** `Metered Cost: $28.26` (`Ephemeral: $27.99`, `Volumes: $0.27`, `Egress: $0.00`), **`Billed Cost: $0.00`**, **`0` active apps**.
 - **Cloud Primary (M06-locked):** `H100 80GB SXM5` (`$4.7356/hr` all-in); `RTX PRO 6000` (`$3.8356/hr`) fallback.
 - **Safety:** Never modify `src/train/modal_common.py` (preserves cached image); never run `modal run`/`deploy` without human approval; never commit `OPTIMIZATION_AUDIT.md` or `artifacts/`.
@@ -36,6 +36,6 @@
 ## 5. Stage 2 (`M16`–`M17`) Readiness & Scaffolding
 *When to read: working on Stage 2 (`MiniCPM5-2B-SFT`, skills, template, or `bwrap` sandbox).*
 - **Status:** `M16` baseline DONE (`logs/stage2/m16_minicpm5_baseline.json`; `llama.cpp b13678` CUDA 12.8 `sm_75`). `SFT Q4_K_M`: `pp512=377.09`, `tg128=83.80 tok/s`, `1,838 MiB`; `2B Q4_K_M`: `pp512=357.45`, `tg128=78.48 tok/s`, `1,831 MiB` (`0` loops). Live **`bwrap` (`M17`) PASS** (`RLIMIT_NPROC` removed pre-`clone()`).
-- **`M17` Pre-RL GBNF+`bwrap` Baseline (`logs/stage2/m17_pre_rl_baseline.json`, 24 tasks, `llama-server` warm):** `SFT`: **`6/24` (`0.2500`)**, `schema=83.33%` (`10/12`), `abstain=0.75`, `1,764 MiB`, `70.4s`. `2B`: **`7/24` (`0.2917`)**, `schema=100.0%` (`11/11`), `abstain=1.00`, `1,741 MiB`, `83.2s` (both `0/11` on `python_debug+bash_posix` due to pre-RL `<|tool_call|>` tag/edit drop).
+- **`M17` Pre-RL GBNF+`bwrap` Baseline (`logs/stage2/m17_pre_rl_baseline.json`, 24 tasks, `llama-server` warm, `--dev /dev` + causal key order + split `short/long` GBNF bounds):** `SFT`: **`5/24` (`0.2083`)**, `schema=91.67%` (`11/12`, up from `83.33%`), `abstain=0.50`, `1,807 MiB`, `77.1s`. `2B`: **`7/24` (`0.2917`)**, `schema=100.0%` (`11/11`), `abstain=1.00`, `1,799 MiB`, `74.9s` (both `0/11` on `python_debug+bash_posix` due to pre-RL `<|tool_call|>` edit drop).
 - **Harness Files:** `src/stage2/{tools,harness,sandbox}.py`, `eval/{tool_calling.gbnf,stage2_bench_tasks.json}`, `scripts/stage2_m17_eval.py`.
 - **Locked Rules:** Start from `openbmb/MiniCPM5-2B-SFT`/`Midtrain` (NOT final `MiniCPM5-2B`); `llama.cpp` `--min-p 0.0 -ctk q8_0 -ctv q8_0`; `loss_mask == 0` on non-assistant tokens; `--unshare-all` `bwrap` + `.git` scrub.

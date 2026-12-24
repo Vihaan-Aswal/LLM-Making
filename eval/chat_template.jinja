@@ -22,7 +22,30 @@
 {%- endif -%}
 {%- if msg.get("tool_calls") -%}
 {%- for tc in msg["tool_calls"] -%}
-{{- "<|tool_call|>" -}}{{- tc | tojson -}}{{- "<|/tool_call|>\n" -}}
+{%- set tname = tc["name"] -%}
+{%- set targs = tc["args"] -%}
+{{- "<|tool_call|>" -}}{"name":{{- tname | tojson -}},"args":
+{%- if tname == "bash" -%}
+{"cmd":{{- targs["cmd"] | tojson -}}
+{%- if "timeout_s" in targs -%},"timeout_s":{{- targs["timeout_s"] | tojson -}}{%- endif -%}
+}
+{%- elif tname == "read_file" -%}
+{"path":{{- targs["path"] | tojson -}},"start_line":{{- targs["start_line"] | tojson -}},"end_line":{{- targs["end_line"] | tojson -}}
+}
+{%- elif tname == "edit_file" -%}
+{"path":{{- targs["path"] | tojson -}},"old_str":{{- targs["old_str"] | tojson -}},"new_str":{{- targs["new_str"] | tojson -}}
+}
+{%- elif tname == "search_code" -%}
+{"pattern":{{- targs["pattern"] | tojson -}}
+{%- if "path" in targs -%},"path":{{- targs["path"] | tojson -}}{%- endif -%}
+}
+{%- elif tname == "load_skill" -%}
+{"name":{{- targs["name"] | tojson -}}
+}
+{%- else -%}
+{{- targs | tojson -}}
+{%- endif -%}
+}{{- "<|/tool_call|>\n" -}}
 {%- endfor -%}
 {%- endif -%}
 {{- "<|eot|>\n" -}}
