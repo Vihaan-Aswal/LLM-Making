@@ -19,7 +19,7 @@ import torch
 import torch.nn as nn
 
 from src.data.tokenizer import EOS_TOKEN_ID, load_tokenizer
-from src.model import DenseTransformerLM, arm0_dense_config
+from src.eval import load_stage1_checkpoint, parse_checkpoint_spec
 from src.quant.int4 import iter_quantizable_linears
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -86,15 +86,15 @@ def _weight_sv_metrics(weight: torch.Tensor) -> dict[str, float]:
 
 @torch.no_grad()
 def _analyze_model(
-    model: DenseTransformerLM,
+    model: nn.Module,
     input_ids: torch.Tensor,
     *,
     batch_chunk: int = 4,
 ) -> dict[str, Any]:
     model.eval()
     targets = list(iter_quantizable_linears(model))
-    if len(targets) != 112:
-        raise ValueError(f"Expected 112 quantizable linears on Dense arm, got {len(targets)}")
+    if not targets:
+        raise ValueError("No quantizable linear layers found in model")
 
     # Accumulate streaming moments for linear-input X outliers via forward pre-hooks.
     stats_acc: dict[str, dict[str, float]] = {}
@@ -174,6 +174,13 @@ def _analyze_model(
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Analyze weight SV-spectrum & input X outliers.")
+    parser.add_argument(
+        "--checkpoint",
+        action="append",
+        default=[],
+        help="Checkpoint spec LABEL=PATH or LABEL=MODEL:PATH (repeatable)",
+    )
+    parser.add_argument("--model", type=str, default="arm0_dense", help="Default preset name")
     parser.add_argument("--out", type=Path, default=DEFAULT_OUT)
     parser.add_argument("--num-seqs", type=int, default=16)
     parser.add_argument("--seq-len", type=int, default=512)
@@ -186,39 +193,53 @@ def main() -> None:
     tok = load_tokenizer(DEFAULT_TOKENIZER)
     inp = _build_lambada_batch(tok, num_seqs=args.num_seqs, seq_len=args.seq_len, device=dev)
 
-    arms = {
-        "arm0_dense_adamw": REPO_ROOT / "artifacts" / "checkpoints" / "arm0_ema_final.pt",
-        "arm1_dense_muon": REPO_ROOT / "artifacts" / "checkpoints" / "arm1_ema_final.pt",
-    }
+    if args.checkpoint:
+        specs = [parse_checkpoint_spec(item, default_preset=args.model) for item in args.checkpoint]
+    else:
+        specs = [
+            (
+                "arm0_dense_adamw",
+                "arm0_dense",
+                str(REPO_ROOT / "artifacts" / "checkpoints" / "arm0_ema_final.pt"),
+            ),
+            (
+                "arm1_dense_muon",
+                "arm0_dense",
+                str(REPO_ROOT / "artifacts" / "checkpoints" / "arm1_ema_final.pt"),
+            ),
+        ]
     results: dict[str, Any] = {}
-    for label, ckpt in arms.items():
-        state = torch.load(ckpt, map_location="cpu", weights_only=False)
-        sd = state["ema_weights"] if "ema_weights" in state else state["model"]
-        model = DenseTransformerLM(arm0_dense_config(attn_backend="sdpa"))
-        model.load_state_dict(sd)
-        model = model.to(dev).eval()
+    for label, preset, ckpt_str in specs:
+        ckpt = Path(ckpt_str)
+        model = load_stage1_checkpoint(ckpt, preset, device=dev, attn_backend="sdpa")
+        rel_ckpt = str(ckpt.relative_to(REPO_ROOT)) if ckpt.is_relative_to(REPO_ROOT) else str(ckpt)
         results[label] = {
-            "checkpoint": str(ckpt.relative_to(REPO_ROOT)),
+            "model_preset": preset,
+            "checkpoint": rel_ckpt,
             **_analyze_model(model, inp),
         }
         del model
         if dev.type == "cuda":
             torch.cuda.empty_cache()
 
-    a0 = results["arm0_dense_adamw"]["aggregate"]
-    a1 = results["arm1_dense_muon"]["aggregate"]
-    delta = {k: round(a1[k] - a0[k], 6) for k in a0 if k != "n_layers"}
+    delta: dict[str, float] | None = None
+    if "arm0_dense_adamw" in results and "arm1_dense_muon" in results:
+        a0 = results["arm0_dense_adamw"]["aggregate"]
+        a1 = results["arm1_dense_muon"]["aggregate"]
+        delta = {k: round(a1[k] - a0[k], 6) for k in a0 if k != "n_layers"}
 
-    payload = {
+    payload: dict[str, Any] = {
         "batch": f"EleutherAI/lambada_openai test ({args.num_seqs}x{args.seq_len}, fp32)",
-        "layers_analyzed": 112,
-        "exclusions": ["wte"],
+        "layers_analyzed": {k: v["aggregate"]["n_layers"] for k, v in results.items()},
+        "exclusions": ["wte", "e_flat"],
         "arms": results,
-        "delta_arm1_minus_arm0": delta,
     }
+    if delta is not None:
+        payload["delta_arm1_minus_arm0"] = delta
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
-    print(json.dumps({"arm0": a0, "arm1": a1, "delta": delta, "out": str(args.out)}, indent=2))
+    print(json.dumps({"layers_analyzed": payload["layers_analyzed"], "out": str(args.out)},
+                     indent=2))
 
 
 if __name__ == "__main__":

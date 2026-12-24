@@ -28,23 +28,19 @@ from lm_eval.api.instance import Instance
 from src.data.loader import compute_doc_pos_targets
 from src.data.tokenizer import load_tokenizer
 from src.eval import (
+    STAGE1_PRESETS,
     TinyLLMLM,
+    build_stage1_model,
     chance_adjusted_score,
     compute_bpb,
     evaluate_factual_vs_manipulation,
     evaluate_needle_probe,
+    extract_state_dict,
     generate_needle_prompts,
+    load_stage1_checkpoint,
     run_engram_unplug_ablation,
 )
-from src.model import (
-    DenseTransformerLM,
-    LoopedTransformerLM,
-    arm0_dense_config,
-    arm2_loop_config,
-    arm3_dense_engram_config,
-    arm4_hero_config,
-    toy_hero_config,
-)
+from src.model import LoopedTransformerLM, toy_hero_config
 from src.optim import build_optimizer
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -63,37 +59,19 @@ SAMPLE_COMPLETION_PROMPTS: tuple[tuple[str, str], ...] = (
 
 
 def _extract_state_dict(raw: Any) -> dict[str, torch.Tensor]:
-    if isinstance(raw, dict):
-        if "ema_weights" in raw:
-            return raw["ema_weights"]
-        if "model" in raw:
-            return raw["model"]
-    return raw
+    return extract_state_dict(raw)
 
 
 def _build_model_from_preset(preset: str) -> torch.nn.Module:
-    if preset == "arm0_dense":
-        return DenseTransformerLM(arm0_dense_config(attn_backend="sdpa"))
-    if preset == "arm2_loop":
-        return LoopedTransformerLM(arm2_loop_config("loop_mup", attn_backend="sdpa"))
-    if preset == "arm3_dense_engram":
-        return DenseTransformerLM(arm3_dense_engram_config(attn_backend="sdpa"))
-    if preset == "arm4_hero":
-        return LoopedTransformerLM(arm4_hero_config("loop_mup", attn_backend="sdpa"))
-    raise ValueError(f"Unsupported model preset: {preset!r}")
+    return build_stage1_model(preset, attn_backend="sdpa")
 
 
 def _load_checkpoint_model(
     ckpt_path: str | Path, preset: str, device: torch.device
 ) -> torch.nn.Module:
-    model = _build_model_from_preset(preset)
-    raw = torch.load(Path(ckpt_path), map_location="cpu", weights_only=False)
-    state_dict = _extract_state_dict(raw)
-    missing, unexpected = model.load_state_dict(state_dict, strict=True)
-    if missing or unexpected:
-        raise RuntimeError(f"Checkpoint mismatch: missing={missing}, unexpected={unexpected}")
-    model.to(device=device, dtype=torch.float32).eval()
-    return model
+    return load_stage1_checkpoint(
+        ckpt_path, preset, device=device, dtype=torch.float32, attn_backend="sdpa"
+    )
 
 
 def _set_seeds(seeds: list[int]) -> None:
@@ -233,10 +211,51 @@ def run_checkpoint_eval(
         max_length=2048,
         precision=precision,
     )
-    report["factual_vs_manipulation"] = evaluate_factual_vs_manipulation(
+    fvm_plugged = evaluate_factual_vs_manipulation(
         adapter_fvm, n_factual=100, n_manip_per_task=100, seed=seeds[1]
     )
-    report["engram_unplug_ablation"] = None
+    report["factual_vs_manipulation"] = fvm_plugged
+
+    if getattr(model, "engram", None) is not None:
+        # ADR-018 mandatory $0 alpha_t=0 Engram-unplug ablation on Engram arms.
+        def _eval_unplug(unplug_engram: bool) -> dict[str, float]:
+            if not unplug_engram:
+                return {
+                    "needle_mean_logprob": report["needle"]["dist_gt_128_mean_logprob"],
+                    "factual_mean_logprob": fvm_plugged["factual"]["mean_logprob"],
+                    "manipulation_mean_logprob": fvm_plugged["manipulation_mean_logprob"],
+                }
+            ad_nd_u = TinyLLMLM(
+                model,
+                tok,
+                device=dev,
+                batch_size=1,
+                max_length=8192,
+                precision=precision,
+                unplug_engram=True,
+            )
+            nd_u = evaluate_needle_probe(ad_nd_u, needle_prompts, run_generation=False)
+            ad_fvm_u = TinyLLMLM(
+                model,
+                tok,
+                device=dev,
+                batch_size=batch_size,
+                max_length=2048,
+                precision=precision,
+                unplug_engram=True,
+            )
+            fvm_u = evaluate_factual_vs_manipulation(
+                ad_fvm_u, n_factual=100, n_manip_per_task=100, seed=seeds[1]
+            )
+            return {
+                "needle_mean_logprob": nd_u["dist_gt_128_mean_logprob"],
+                "factual_mean_logprob": fvm_u["factual"]["mean_logprob"],
+                "manipulation_mean_logprob": fvm_u["manipulation_mean_logprob"],
+            }
+
+        report["engram_unplug_ablation"] = run_engram_unplug_ablation(_eval_unplug)
+    else:
+        report["engram_unplug_ablation"] = None
 
     if run_completions:
         completions: dict[str, dict[str, str]] = {}
@@ -399,7 +418,7 @@ def main() -> None:
         "--model",
         type=str,
         default="arm0_dense",
-        choices=("arm0_dense", "arm2_loop", "arm3_dense_engram", "arm4_hero"),
+        choices=STAGE1_PRESETS,
     )
     parser.add_argument("--arm-label", type=str, default="arm")
     parser.add_argument("--batch-size", type=int, default=8)

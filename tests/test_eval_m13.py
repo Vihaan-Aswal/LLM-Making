@@ -341,3 +341,37 @@ def test_batched_rolling_stop_string_and_needle_snapshot_parity() -> None:
 
         probe_res = evaluate_needle_probe(lm_b1, needle_prompts, max_gen_toks=8)
         assert probe_res["n_dist_gt_128"] == 3
+
+
+@pytest.mark.cpu
+def test_shared_loader_and_sv_spectrum_dynamic_counts(tmp_path: Path) -> None:
+    from scripts.analyze_sv_spectrum import _analyze_model
+    from src.eval import (
+        build_stage1_model,
+        load_stage1_checkpoint,
+        parse_checkpoint_spec,
+    )
+
+    assert parse_checkpoint_spec("a=/tmp/x.pt", default_preset="arm0_dense") == (
+        "a",
+        "arm0_dense",
+        "/tmp/x.pt",
+    )
+    assert parse_checkpoint_spec("h=toy_hero_p7a:/tmp/y.pt") == (
+        "h",
+        "toy_hero_p7a",
+        "/tmp/y.pt",
+    )
+
+    inp = torch.randint(3, 128, (2, 16), dtype=torch.int64)
+    for preset, expected_linears in (
+        ("toy_loop_p7a", 28),
+        ("toy_engram", 30),
+        ("toy_hero_p7a", 30),
+    ):
+        model = build_stage1_model(preset, attn_backend="sdpa")
+        ckpt = tmp_path / f"{preset}.pt"
+        torch.save({"ema_weights": model.state_dict()}, ckpt)
+        loaded = load_stage1_checkpoint(ckpt, preset, device="cpu", attn_backend="sdpa")
+        sv = _analyze_model(loaded, inp, batch_chunk=2)
+        assert sv["aggregate"]["n_layers"] == expected_linears

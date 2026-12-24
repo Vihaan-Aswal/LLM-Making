@@ -190,61 +190,87 @@ def _plot_fig2_training_curves(logs_dir: Path, out_dir: Path) -> None:
     plt.close(fig)
 
 
+def _merge_eval_jsons(eval_dir: Path, pattern: str) -> dict[str, dict[str, Any]]:
+    """Merge multi-arm and per-arm eval JSONs keyed by arm label."""
+    merged: dict[str, dict[str, Any]] = {}
+    if not eval_dir.is_dir():
+        return merged
+    arm_keys = {k for k, _ in ARMS_ORDER}
+    for path in sorted(eval_dir.glob(pattern)):
+        data = _load_json(path)
+        if not data:
+            continue
+        if isinstance(data.get("arms"), dict):
+            for k, v in data["arms"].items():
+                if isinstance(v, dict):
+                    merged[k] = v
+        elif "arm_label" in data:
+            merged[str(data["arm_label"])] = data
+        else:
+            for k, v in data.items():
+                if k in arm_keys and isinstance(v, dict):
+                    merged[k] = v
+    return merged
+
+
+def _escape_latex_usd(usd: str) -> str:
+    return usd.replace("~", "\\textasciitilde{}").replace("$", "\\$")
+
+
 def _plot_fig3_m13_popqa(logs_dir: Path, out_dir: Path) -> None:
-    m13 = _load_json(logs_dir / "eval" / "m13_arm0_vs_arm1_eval.json")
-    popqa = _load_json(logs_dir / "eval" / "popqa_arm0_vs_arm1.json")
+    eval_dir = logs_dir / "eval"
+    m13 = _merge_eval_jsons(eval_dir, "m13_*.json")
+    popqa = _merge_eval_jsons(eval_dir, "popqa_*.json")
 
     fig, axes = plt.subplots(1, 2, figsize=(11.8, 4.1), dpi=150)
-    if m13:
+    m13_arms = [(k, lbl) for k, lbl in ARMS_ORDER if k in m13]
+    if m13_arms:
         cats = ["lambada_openai\n(acc)", "lambada_std\n(acc)", "hellaswag\n(acc_norm)",
                 "Needle 8K\n(EM)", "Factual\n(EM)", "Manip\n(EM)"]
-        a0 = m13["arm0_dense_adamw"]
-        a1 = m13["arm1_dense_muon"]
-        v0 = [
-            a0["lm_eval"]["primary"]["lambada_openai"]["acc,none"],
-            a0["lm_eval"]["primary"]["lambada_standard"]["acc,none"],
-            a0["lm_eval"]["primary"]["hellaswag"]["acc_norm,none"],
-            a0["needle"]["dist_gt_128_exact_match"],
-            a0["factual_vs_manipulation"]["factual"]["greedy_exact_match"],
-            a0["factual_vs_manipulation"]["manipulation_mean_exact_match"],
-        ]
-        v1 = [
-            a1["lm_eval"]["primary"]["lambada_openai"]["acc,none"],
-            a1["lm_eval"]["primary"]["lambada_standard"]["acc,none"],
-            a1["lm_eval"]["primary"]["hellaswag"]["acc_norm,none"],
-            a1["needle"]["dist_gt_128_exact_match"],
-            a1["factual_vs_manipulation"]["factual"]["greedy_exact_match"],
-            a1["factual_vs_manipulation"]["manipulation_mean_exact_match"],
-        ]
+        colors = ["#1f77b4", "#2ca02c", "#9467bd", "#ff7f0e", "#d62728"]
+        n_a = len(m13_arms)
+        w = min(0.36, 0.78 / max(1, n_a))
         x = list(range(len(cats)))
-        w = 0.36
-        axes[0].bar([i - w / 2 for i in x], v0, w, label="Arm 0 (AdamW)", color="#1f77b4")
-        axes[0].bar([i + w / 2 for i in x], v1, w, label="Arm 1 (Polar5)", color="#2ca02c")
+        for idx, (k, lbl) in enumerate(m13_arms):
+            a = m13[k]
+            vals = [
+                a["lm_eval"]["primary"]["lambada_openai"]["acc,none"],
+                a["lm_eval"]["primary"]["lambada_standard"]["acc,none"],
+                a["lm_eval"]["primary"]["hellaswag"]["acc_norm,none"],
+                a["needle"]["dist_gt_128_exact_match"],
+                a["factual_vs_manipulation"]["factual"]["greedy_exact_match"],
+                a["factual_vs_manipulation"]["manipulation_mean_exact_match"],
+            ]
+            offset = (idx - (n_a - 1) / 2.0) * w
+            axes[0].bar(
+                [i + offset for i in x], vals, w, label=lbl, color=colors[idx % len(colors)]
+            )
         axes[0].set_xticks(x)
         axes[0].set_xticklabels(cats, fontsize=8)
         axes[0].set_ylim(0, 1.12)
         axes[0].set_ylabel("Score / Exact Match")
         axes[0].set_title("M13 Primary & Open-Gap Probes")
-        axes[0].legend(fontsize=8)
+        axes[0].legend(fontsize=7.5)
         axes[0].grid(axis="y", alpha=0.3)
 
-    if popqa:
+    pq_arms = [(k, lbl) for k, lbl in ARMS_ORDER if k in popqa]
+    if pq_arms:
         tiers = ["High-Freq\n(top 500)", "Long-Tail\n(bot 500)", "Overall\n(n=1000)"]
-        p0 = popqa["arms"]["arm0_dense_adamw"]
-        p1 = popqa["arms"]["arm1_dense_muon"]
-        pv0 = [p0["high_freq"]["mean_logprob"], p0["long_tail"]["mean_logprob"],
-               p0["overall"]["mean_logprob"]]
-        pv1 = [p1["high_freq"]["mean_logprob"], p1["long_tail"]["mean_logprob"],
-               p1["overall"]["mean_logprob"]]
+        colors = ["#1f77b4", "#2ca02c", "#9467bd", "#ff7f0e", "#d62728"]
+        n_a = len(pq_arms)
+        w = min(0.36, 0.78 / max(1, n_a))
         x = list(range(len(tiers)))
-        w = 0.36
-        axes[1].bar([i - w / 2 for i in x], pv0, w, label="Arm 0 (AdamW)", color="#1f77b4")
-        axes[1].bar([i + w / 2 for i in x], pv1, w, label="Arm 1 (Polar5)", color="#2ca02c")
+        for idx, (k, lbl) in enumerate(pq_arms):
+            p = popqa[k]
+            pv = [p["high_freq"]["mean_logprob"], p["long_tail"]["mean_logprob"],
+                  p["overall"]["mean_logprob"]]
+            offset = (idx - (n_a - 1) / 2.0) * w
+            axes[1].bar([i + offset for i in x], pv, w, label=lbl, color=colors[idx % len(colors)])
         axes[1].set_xticks(x)
         axes[1].set_xticklabels(tiers, fontsize=8.5)
         axes[1].set_ylabel("Mean Target Log-Prob (higher = better)")
         axes[1].set_title("PopQA Stratified by s_pop (n=1,000)")
-        axes[1].legend(fontsize=8)
+        axes[1].legend(fontsize=7.5)
         axes[1].grid(axis="y", alpha=0.3)
 
     fig.tight_layout()
@@ -254,34 +280,29 @@ def _plot_fig3_m13_popqa(logs_dir: Path, out_dir: Path) -> None:
 
 
 def _plot_fig4_sv_vs_m12(logs_dir: Path, out_dir: Path) -> None:
-    sv = _load_json(logs_dir / "eval" / "sv_spectrum_arm0_vs_arm1.json")
-    m12 = _load_json(logs_dir / "eval" / "m12_arm0_vs_arm1_quant.json")
+    eval_dir = logs_dir / "eval"
+    sv = _merge_eval_jsons(eval_dir, "sv_spectrum_*.json")
+    m12 = _merge_eval_jsons(eval_dir, "m12_*.json")
 
     fig, axes = plt.subplots(1, 2, figsize=(11.5, 4.0), dpi=150)
-    if sv:
-        a0 = sv["arms"]["arm0_dense_adamw"]["per_layer"]
-        a1 = sv["arms"]["arm1_dense_muon"]["per_layer"]
-        r0 = [v["effective_rank"] for v in a0.values()]
-        r1 = [v["effective_rank"] for v in a1.values()]
-        axes[0].hist(r0, bins=20, alpha=0.65, label="Arm 0 (AdamW)", color="#1f77b4")
-        axes[0].hist(r1, bins=20, alpha=0.65, label="Arm 1 (Polar5)", color="#2ca02c")
-        axes[0].set_title("Effective Rank Across 112 Linears\n(excl. wte)")
+    colors = ["#1f77b4", "#2ca02c", "#9467bd", "#ff7f0e", "#d62728"]
+    sv_arms = [(k, lbl) for k, lbl in ARMS_ORDER if k in sv and "per_layer" in sv[k]]
+    if sv_arms:
+        for idx, (k, lbl) in enumerate(sv_arms):
+            ranks = [v["effective_rank"] for v in sv[k]["per_layer"].values()]
+            axes[0].hist(ranks, bins=20, alpha=0.6, label=lbl, color=colors[idx % len(colors)])
+        axes[0].set_title("Effective Rank Across Quantized Linears\n(excl. wte, e_flat)")
         axes[0].set_xlabel("Effective Rank exp(H)")
         axes[0].set_ylabel("Layer Count")
-        axes[0].legend(fontsize=8)
+        axes[0].legend(fontsize=7.5)
         axes[0].grid(alpha=0.3)
 
-    if sv and m12:
-        labels = ["Arm 0\n(AdamW)", "Arm 1\n(Polar5)"]
-        rtn = [
-            m12["arms"]["arm0_dense_adamw"]["quant_results"]["rtn"]["delta_bpb"],
-            m12["arms"]["arm1_dense_muon"]["quant_results"]["rtn"]["delta_bpb"],
-        ]
-        gptq = [
-            m12["arms"]["arm0_dense_adamw"]["quant_results"]["gptq_1step"]["delta_bpb"],
-            m12["arms"]["arm1_dense_muon"]["quant_results"]["gptq_1step"]["delta_bpb"],
-        ]
-        x = [0, 1]
+    m12_arms = [(k, lbl) for k, lbl in ARMS_ORDER if k in m12 and "quant_results" in m12[k]]
+    if m12_arms:
+        labels = [lbl.replace(" (", "\n(") for _, lbl in m12_arms]
+        rtn = [m12[k]["quant_results"]["rtn"]["delta_bpb"] for k, _ in m12_arms]
+        gptq = [m12[k]["quant_results"]["gptq_1step"]["delta_bpb"] for k, _ in m12_arms]
+        x = list(range(len(m12_arms)))
         w = 0.34
         b1 = axes[1].bar(
             [i - w / 2 for i in x], rtn, w, label="INT4 g128 RTN ΔBPB", color="#d62728"
@@ -293,12 +314,12 @@ def _plot_fig4_sv_vs_m12(logs_dir: Path, out_dir: Path) -> None:
             for b in bars:
                 v = b.get_height()
                 axes[1].text(b.get_x() + b.get_width() / 2, v + 0.0008, f"{v:.4f}",
-                             ha="center", va="bottom", fontsize=8)
+                             ha="center", va="bottom", fontsize=7.5)
         axes[1].set_xticks(x)
-        axes[1].set_xticklabels(labels)
+        axes[1].set_xticklabels(labels, fontsize=8)
         axes[1].set_ylim(0, max(rtn) * 1.25)
         axes[1].set_ylabel("ΔBPB vs FP32 (lower = better)")
-        axes[1].set_title("M12 INT4 Sensitivity vs Effective Rank\n(345.4 vs 410.7)")
+        axes[1].set_title("M12 INT4 Sensitivity by Arm")
         axes[1].legend(fontsize=8)
         axes[1].grid(axis="y", alpha=0.3)
 
@@ -309,10 +330,11 @@ def _plot_fig4_sv_vs_m12(logs_dir: Path, out_dir: Path) -> None:
 
 
 def _build_tables(logs_dir: Path) -> tuple[str, str]:
-    m12 = _load_json(logs_dir / "eval" / "m12_arm0_vs_arm1_quant.json") or {}
-    m13 = _load_json(logs_dir / "eval" / "m13_arm0_vs_arm1_eval.json") or {}
-    popqa = _load_json(logs_dir / "eval" / "popqa_arm0_vs_arm1.json") or {}
-    sv = _load_json(logs_dir / "eval" / "sv_spectrum_arm0_vs_arm1.json") or {}
+    eval_dir = logs_dir / "eval"
+    m12 = _merge_eval_jsons(eval_dir, "m12_*.json")
+    m13 = _merge_eval_jsons(eval_dir, "m13_*.json")
+    popqa = _merge_eval_jsons(eval_dir, "popqa_*.json")
+    sv = _merge_eval_jsons(eval_dir, "sv_spectrum_*.json")
 
     md_rows: list[str] = []
     tex_rows: list[str] = []
@@ -334,25 +356,27 @@ def _build_tables(logs_dir: Path) -> tuple[str, str]:
             if m13_a else "n/a"
         )
         needle = f"{m13_a['needle']['dist_gt_128_exact_match']:.4f}" if m13_a else "n/a"
-        pq_a = popqa.get("arms", {}).get(key, {})
+        pq_a = popqa.get(key, {})
         pq_s = (
             f"{pq_a['high_freq']['mean_logprob']:.2f} / {pq_a['long_tail']['mean_logprob']:.2f}"
             if pq_a else "n/a"
         )
-        sv_a = sv.get("arms", {}).get(key, {}).get("aggregate", {})
+        sv_a = sv.get(key, {}).get("aggregate", {})
         erank = f"{sv_a['mean_effective_rank']:.2f}" if sv_a else "n/a"
-        m12_a = m12.get("arms", {}).get(key, {}).get("quant_results", {})
+        m12_a = m12.get(key, {}).get("quant_results", {})
         q_s = (
             f"+{m12_a['rtn']['delta_bpb']:.4f} / +{m12_a['gptq_1step']['delta_bpb']:.4f}"
             if m12_a else "n/a"
         )
         usd = f"${summ.get('est_usd', 0.0):.2f}" if key != "arm0_dense_adamw" else "~$8.55"
+        usd_tex = _escape_latex_usd(usd)
         md_rows.append(
             f"| {label} | `{ema_bpb}` | `{lam_ppl}` | `{needle}` | `{pq_s}` | `{erank}` | "
             f"`{q_s}` | `{usd}` |"
         )
         tex_rows.append(
-            f"{label} & {ema_bpb} & {lam_ppl} & {needle} & {pq_s} & {erank} & {q_s} & \\{usd} \\\\"
+            f"{label} & {ema_bpb} & {lam_ppl} & {needle} & {pq_s} & {erank} & "
+            f"{q_s} & {usd_tex} \\\\"
         )
 
     md = "\n".join([

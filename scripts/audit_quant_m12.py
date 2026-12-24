@@ -23,11 +23,14 @@ import torch.nn as nn
 
 from src.data.loader import compute_doc_pos_targets
 from src.data.tokenizer import EOS_TOKEN_ID, load_tokenizer
-from src.eval import TinyLLMLM, evaluate_factual_vs_manipulation
+from src.eval import (
+    TinyLLMLM,
+    evaluate_factual_vs_manipulation,
+    load_stage1_checkpoint,
+    parse_checkpoint_spec,
+)
 from src.model import (
-    DenseTransformerLM,
     LoopedTransformerLM,
-    arm0_dense_config,
     arm2_loop_config,
     toy_loop_config,
 )
@@ -151,7 +154,7 @@ def _eval_ce_and_bpb(
 
 def _run_checkpoint_audit(
     *,
-    specs: list[tuple[str, str]],
+    specs: list[tuple[str, str, str]],
     group_size: int,
     out_path: str | Path,
 ) -> dict[str, Any]:
@@ -189,14 +192,11 @@ def _run_checkpoint_audit(
         }
 
     arms_out: dict[str, Any] = {}
-    for arm_label, ckpt_path in specs:
-        model = DenseTransformerLM(arm0_dense_config(attn_backend="sdpa"))
-        raw = torch.load(Path(ckpt_path), map_location="cpu", weights_only=False)
-        sd = raw["ema_weights"] if isinstance(raw, dict) and "ema_weights" in raw else raw
-        missing, unexpected = model.load_state_dict(sd, strict=True)
-        if missing or unexpected:
-            raise RuntimeError(f"Checkpoint mismatch for {arm_label}: {missing} / {unexpected}")
-        model = model.to(device=device, dtype=torch.float32).eval()
+    for arm_label, preset, ckpt_path in specs:
+        model = load_stage1_checkpoint(
+            ckpt_path, preset, device=device, dtype=torch.float32, attn_backend="sdpa"
+        )
+        is_looped = isinstance(model, LoopedTransformerLM)
 
         fp = compute_weight_footprint(model, group_size=group_size)
         fp32_ce, fp32_bpb = _eval_ce_and_bpb(model, eval_batches, eval_bytes)
@@ -205,7 +205,7 @@ def _run_checkpoint_audit(
             adapter_fp32, n_factual=100, n_manip_per_task=100, seed=1234
         )
         print(
-            f"[M12 {arm_label}] FP32 eval_ce={fp32_ce:.5f} bpb={fp32_bpb:.5f} "
+            f"[M12 {arm_label} ({preset})] FP32 eval_ce={fp32_ce:.5f} bpb={fp32_bpb:.5f} "
             f"fact_lp={fvm_fp32['factual']['mean_logprob']:.4f} "
             f"manip_lp={fvm_fp32['manipulation_mean_logprob']:.4f}"
         )
@@ -221,8 +221,14 @@ def _run_checkpoint_audit(
                 "factual_vs_manipulation": fvm_fp32,
             }
         }
+        settling_results: dict[str, Any] | str = (
+            {"fp32": run_settling_audit(model, calib_batches[:4], max_loops=6)}
+            if is_looped
+            else "N/A (dense, n_loops=1)"
+        )
+        methods = ("rtn", "gptq_1step", "trajectory_gptq") if is_looped else ("rtn", "gptq_1step")
 
-        for method in ("rtn", "gptq_1step"):
+        for method in methods:
             q_model, stats = quantize_model(
                 model,
                 method=method,  # type: ignore[arg-type]
@@ -236,6 +242,10 @@ def _run_checkpoint_audit(
             fvm_q = evaluate_factual_vs_manipulation(
                 adapter_q, n_factual=100, n_manip_per_task=100, seed=1234
             )
+            if isinstance(settling_results, dict) and isinstance(q_model, LoopedTransformerLM):
+                settling_results[method] = run_settling_audit(
+                    q_model, calib_batches[:4], max_loops=6
+                )
             quant_results[method] = {
                 "eval_ce": round(q_ce, 6),
                 "eval_bpb": round(q_bpb, 6),
@@ -258,7 +268,7 @@ def _run_checkpoint_audit(
                 "factual_vs_manipulation": fvm_q,
             }
             print(
-                f"[M12 {arm_label}] {method:<11} ce={q_ce:.5f} (d={q_ce - fp32_ce:+.5f}) "
+                f"[M12 {arm_label}] {method:<15} ce={q_ce:.5f} (d={q_ce - fp32_ce:+.5f}) "
                 f"bpb={q_bpb:.5f} (d={q_bpb - fp32_bpb:+.5f}) "
                 f"mse={stats.mean_recon_mse:.3e} bumps={stats.total_damp_bumps}"
             )
@@ -266,10 +276,15 @@ def _run_checkpoint_audit(
             torch.cuda.empty_cache()
 
         arms_out[arm_label] = {
+            "model_preset": preset,
             "checkpoint": str(ckpt_path),
             "weight_footprint": {k: round(v, 4) for k, v in fp.items()},
-            "settling_audit": "N/A (dense, n_loops=1)",
-            "trajectory_gptq_note": "Identical to gptq_1step for dense models (n_loops=1)",
+            "settling_audit": settling_results,
+            "trajectory_gptq_note": (
+                "Full trajectory_gptq (H_deploy = sum_t H_t) audited"
+                if is_looped
+                else "Identical to gptq_1step for dense models (n_loops=1)"
+            ),
             "quant_results": quant_results,
         }
         del model
@@ -299,8 +314,9 @@ def main() -> None:
         "--checkpoint",
         action="append",
         default=[],
-        help="Checkpoint spec LABEL=PATH (repeatable) for real Dense EMA audit",
+        help="Checkpoint spec LABEL=PATH or LABEL=MODEL:PATH (repeatable)",
     )
+    parser.add_argument("--model", type=str, default="arm0_dense", help="Default preset name")
     parser.add_argument("--out", type=str, default=str(REPO_ROOT / "logs/m12_toy_quant_audit.json"))
     parser.add_argument("--group-size", type=int, default=128)
     args = parser.parse_args()
@@ -312,12 +328,7 @@ def main() -> None:
     torch.manual_seed(42)
 
     if args.checkpoint:
-        specs: list[tuple[str, str]] = []
-        for item in args.checkpoint:
-            if "=" not in item:
-                raise SystemExit(f"Expected --checkpoint LABEL=PATH, got {item!r}")
-            lbl, path = item.split("=", 1)
-            specs.append((lbl.strip(), path.strip()))
+        specs = [parse_checkpoint_spec(item, default_preset=args.model) for item in args.checkpoint]
         _run_checkpoint_audit(specs=specs, group_size=args.group_size, out_path=args.out)
         return
 

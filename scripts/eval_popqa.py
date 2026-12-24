@@ -16,9 +16,9 @@ import torch
 from lm_eval.api.instance import Instance
 
 from src.data.tokenizer import load_tokenizer
+from src.eval import load_stage1_checkpoint, parse_checkpoint_spec
 from src.eval.lm_eval_adapter import TinyLLMLM
 from src.eval.probes import generate_factual_prompts
-from src.model import DenseTransformerLM, arm0_dense_config
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_TOKENIZER = REPO_ROOT / "artifacts" / "tokenizer" / "tokenizer.json"
@@ -123,16 +123,15 @@ def _score_popqa_rows(
     }
 
 
-def _load_dense_ema(ckpt_path: Path, device: torch.device) -> DenseTransformerLM:
-    state = torch.load(ckpt_path, map_location="cpu", weights_only=False)
-    sd = state["ema_weights"] if "ema_weights" in state else state["model"]
-    model = DenseTransformerLM(arm0_dense_config(attn_backend="sdpa"))
-    model.load_state_dict(sd)
-    return model.to(device).eval()
-
-
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Stratified PopQA (n=1000) eval for Arm 0 vs 1.")
+    parser = argparse.ArgumentParser(description="Stratified PopQA (n=1000) eval for Stage 1 arms.")
+    parser.add_argument(
+        "--checkpoint",
+        action="append",
+        default=[],
+        help="Checkpoint spec LABEL=PATH or LABEL=MODEL:PATH (repeatable)",
+    )
+    parser.add_argument("--model", type=str, default="arm0_dense", help="Default preset name")
     parser.add_argument("--cache", type=Path, default=DEFAULT_CACHE)
     parser.add_argument("--out", type=Path, default=DEFAULT_OUT)
     parser.add_argument("--batch-size", type=int, default=8)
@@ -147,37 +146,53 @@ def main() -> None:
 
     tok = load_tokenizer(DEFAULT_TOKENIZER)
     dev = torch.device(args.device)
-    arms = {
-        "arm0_dense_adamw": REPO_ROOT / "artifacts" / "checkpoints" / "arm0_ema_final.pt",
-        "arm1_dense_muon": REPO_ROOT / "artifacts" / "checkpoints" / "arm1_ema_final.pt",
-    }
+    if args.checkpoint:
+        specs = [parse_checkpoint_spec(item, default_preset=args.model) for item in args.checkpoint]
+    else:
+        specs = [
+            (
+                "arm0_dense_adamw",
+                "arm0_dense",
+                str(REPO_ROOT / "artifacts" / "checkpoints" / "arm0_ema_final.pt"),
+            ),
+            (
+                "arm1_dense_muon",
+                "arm0_dense",
+                str(REPO_ROOT / "artifacts" / "checkpoints" / "arm1_ema_final.pt"),
+            ),
+        ]
 
     results: dict[str, Any] = {}
-    for label, ckpt in arms.items():
-        model = _load_dense_ema(ckpt, dev)
+    for label, preset, ckpt_str in specs:
+        ckpt = Path(ckpt_str)
+        model = load_stage1_checkpoint(ckpt, preset, device=dev, attn_backend="sdpa")
         adapter = TinyLLMLM(
             model, tok, device=dev, batch_size=args.batch_size, max_length=256, precision="fp32"
         )
+        rel_ckpt = str(ckpt.relative_to(REPO_ROOT)) if ckpt.is_relative_to(REPO_ROOT) else str(ckpt)
         results[label] = {
-            "checkpoint": str(ckpt.relative_to(REPO_ROOT)),
+            "model_preset": preset,
+            "checkpoint": rel_ckpt,
             **_score_popqa_rows(adapter, args.cache, rows),
         }
         del adapter, model
         if dev.type == "cuda":
             torch.cuda.empty_cache()
 
-    a0 = results["arm0_dense_adamw"]
-    a1 = results["arm1_dense_muon"]
-    delta: dict[str, dict[str, float]] = {}
-    for tier in ("high_freq", "long_tail", "overall"):
-        delta[tier] = {
-            "mean_logprob": round(a1[tier]["mean_logprob"] - a0[tier]["mean_logprob"], 5),
-            "greedy_exact_match": round(
-                a1[tier]["greedy_exact_match"] - a0[tier]["greedy_exact_match"], 5
-            ),
-        }
+    delta: dict[str, dict[str, float]] | None = None
+    if "arm0_dense_adamw" in results and "arm1_dense_muon" in results:
+        a0 = results["arm0_dense_adamw"]
+        a1 = results["arm1_dense_muon"]
+        delta = {}
+        for tier in ("high_freq", "long_tail", "overall"):
+            delta[tier] = {
+                "mean_logprob": round(a1[tier]["mean_logprob"] - a0[tier]["mean_logprob"], 5),
+                "greedy_exact_match": round(
+                    a1[tier]["greedy_exact_match"] - a0[tier]["greedy_exact_match"], 5
+                ),
+            }
 
-    payload = {
+    payload: dict[str, Any] = {
         "dataset": "akariasai/PopQA",
         "split": "test",
         "cache_path": str(args.cache.relative_to(REPO_ROOT)),
@@ -189,11 +204,12 @@ def main() -> None:
         "device": torch.cuda.get_device_name(0) if dev.type == "cuda" else "cpu",
         "precision": "fp32",
         "arms": results,
-        "delta_arm1_minus_arm0": delta,
     }
+    if delta is not None:
+        payload["delta_arm1_minus_arm0"] = delta
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
-    print(json.dumps({"delta_arm1_minus_arm0": delta, "out": str(args.out)}, indent=2))
+    print(json.dumps({"arms": list(results.keys()), "out": str(args.out)}, indent=2))
 
 
 if __name__ == "__main__":

@@ -40,8 +40,33 @@ def test_build_m15_report_outputs_and_pending_slots(tmp_path: Path) -> None:
     assert "Arm 1 (Dense Polar5)" in md_text
     assert "PENDING_MONTH_2" in md_text
     assert "PENDING\\_MONTH\\_2" in tex_text
+    assert "\\textasciitilde{}\\$8.55" in tex_text
+    assert "\\~$" not in tex_text
 
     # Re-running is idempotent (identical table bytes).
     build_report(logs_dir, out_dir)
     assert (out_dir / "tables.md").read_text(encoding="utf-8") == md_text
     assert (out_dir / "tables.tex").read_text(encoding="utf-8") == tex_text
+
+
+@pytest.mark.cpu
+def test_build_m15_report_merges_per_arm_json(tmp_path: Path) -> None:
+    import json
+
+    from scripts.build_m15_report import _merge_eval_jsons
+
+    ev = tmp_path / "eval"
+    ev.mkdir()
+    (ev / "m13_arm0_vs_arm1.json").write_text(
+        json.dumps({"arm0_dense_adamw": {"ok": 1}}), encoding="utf-8"
+    )
+    (ev / "m13_arm3_dense_engram.json").write_text(
+        json.dumps({"arm_label": "arm3_dense_engram", "ok": 3}), encoding="utf-8"
+    )
+    (ev / "m12_arm2.json").write_text(
+        json.dumps({"arms": {"arm2_loop_lpt": {"ok": 2}}}), encoding="utf-8"
+    )
+    m13_merged = _merge_eval_jsons(ev, "m13_*.json")
+    assert set(m13_merged.keys()) == {"arm0_dense_adamw", "arm3_dense_engram"}
+    m12_merged = _merge_eval_jsons(ev, "m12_*.json")
+    assert set(m12_merged.keys()) == {"arm2_loop_lpt"}

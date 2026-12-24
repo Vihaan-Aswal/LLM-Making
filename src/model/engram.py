@@ -105,7 +105,12 @@ def load_canon_lut(
     tokenizer_path: str | Path | None = None,
 ) -> torch.Tensor:
     """Load whitespace-preserving canon_id[0..V-1] as int64 tensor."""
-    tok_path = Path(tokenizer_path) if tokenizer_path is not None else _DEFAULT_TOKENIZER_PATH
+    if tokenizer_path is not None:
+        tok_path = Path(tokenizer_path)
+        if not tok_path.exists():
+            raise FileNotFoundError(f"Tokenizer file not found: {tok_path}")
+    else:
+        tok_path = _DEFAULT_TOKENIZER_PATH
     if vocab_size == 16_384 and tok_path.exists():
         from src.data.engram_canon import build_engram_canon_table
         from src.data.tokenizer import load_tokenizer

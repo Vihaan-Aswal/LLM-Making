@@ -619,3 +619,48 @@ def test_sigterm_deferred_flag_emergency_checkpoint_and_exact_resume(tmp_path: P
             assert torch.equal(v_ref.cpu(), v_res.cpu()), f"Weight mismatch on {k}"
     finally:
         signal.signal(signal.SIGTERM, orig_handler)
+
+
+@pytest.mark.cpu
+def test_save_checkpoint_writes_tmp_before_rotating_latest(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from src.model import DenseTransformerLM, toy_12m_config
+    from src.train.checkpoint import save_checkpoint
+
+    model = DenseTransformerLM(toy_12m_config())
+    run_dir = tmp_path / "ckpt_atomic"
+    p1 = save_checkpoint(
+        run_dir,
+        model=model,
+        optimizer=None,
+        ema=None,
+        loader=None,
+        step=1,
+        tokens_seen=128,
+        config_sha="abc",
+        git_sha="def",
+    )
+    assert p1.is_file()
+    orig_bytes = p1.read_bytes()
+
+    def _boom_save(_payload: object, _path: Path) -> None:
+        raise RuntimeError("simulated SIGKILL mid-save")
+
+    monkeypatch.setattr(torch, "save", _boom_save)
+    with pytest.raises(RuntimeError, match="simulated SIGKILL"):
+        save_checkpoint(
+            run_dir,
+            model=model,
+            optimizer=None,
+            ema=None,
+            loader=None,
+            step=2,
+            tokens_seen=256,
+            config_sha="abc",
+            git_sha="def",
+        )
+    # latest.pt MUST still exist and remain byte-identical to step 1.
+    assert (run_dir / "latest.pt").is_file()
+    assert (run_dir / "latest.pt").read_bytes() == orig_bytes
+    assert not (run_dir / "prev_latest.pt").exists()

@@ -505,3 +505,15 @@ def test_offload_gated_unique_and_gaterq_staging_exact(monkeypatch: pytest.Monke
     assert grq._sel_q_cpu is not None and grq._sel_q_cpu.data_ptr() == buf_ptr
     assert (got_sel[:, :3] - ref_all[:, :3]).abs().max().item() == 0.0
     assert (got_sel[:, 3:] - base[:, 3:]).abs().max().item() == 0.0
+
+
+@pytest.mark.cpu
+def test_load_canon_lut_explicit_missing_path_fails_closed(tmp_path: Path) -> None:
+    from src.model.engram import load_canon_lut
+
+    missing = tmp_path / "does_not_exist_tokenizer.json"
+    with pytest.raises(FileNotFoundError, match="Tokenizer file not found"):
+        load_canon_lut(16_384, tokenizer_path=missing)
+    # Default None continues to work for toy tests without forcing a tokenizer file.
+    lut = load_canon_lut(128, tokenizer_path=None)
+    assert lut.shape == (128,)

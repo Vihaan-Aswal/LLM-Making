@@ -289,7 +289,13 @@ def quantize_model(
     if backend not in ("fake_quant", "triton_w4"):
         raise ValueError(f"Unsupported quant backend={backend!r}")
 
-    q_model = model if in_place else copy.deepcopy(model)
+    engram_mod = getattr(model, "engram", None)
+    memo: dict[int, Any] = (
+        {id(engram_mod.e_flat): engram_mod.e_flat}
+        if engram_mod is not None and hasattr(engram_mod, "e_flat")
+        else {}
+    )
+    q_model = model if in_place else copy.deepcopy(model, memo)
     _maybe_fold_p7a(q_model)
 
     hessians: dict[str, torch.Tensor] | None = None

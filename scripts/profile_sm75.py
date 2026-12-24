@@ -20,6 +20,7 @@ from typing import Any
 
 import torch
 
+from src.eval import build_stage1_model, extract_state_dict, parse_checkpoint_spec
 from src.eval.profiler_sm75 import (
     arm_param_summary,
     cleanup_cuda,
@@ -390,9 +391,7 @@ def _load_checkpoint_into_model(
     model: torch.nn.Module, ckpt_path: str | Path
 ) -> torch.nn.Module:
     raw = torch.load(Path(ckpt_path), map_location="cpu", weights_only=False)
-    sd = raw["ema_weights"] if isinstance(raw, dict) and "ema_weights" in raw else (
-        raw["model"] if isinstance(raw, dict) and "model" in raw else raw
-    )
+    sd = extract_state_dict(raw)
     missing, unexpected = model.load_state_dict(sd, strict=True)
     if missing or unexpected:
         raise RuntimeError(f"Checkpoint mismatch: missing={missing}, unexpected={unexpected}")
@@ -401,7 +400,7 @@ def _load_checkpoint_into_model(
 
 def run_checkpoint_profile(
     *,
-    specs: list[tuple[str, str]],
+    specs: list[tuple[str, str, str]],
     out_path: str | Path,
     cooldown_s: float,
     max_start_temp_c: float | None,
@@ -413,9 +412,14 @@ def run_checkpoint_profile(
     kv_lens = (512, 2048, 4096, 8192)
     entries: list[dict[str, Any]] = []
 
-    for arm_label, ckpt_path in specs:
-        def _builder(p: str = ckpt_path) -> torch.nn.Module:
-            m = DenseTransformerLM(arm0_dense_config(attn_backend="sdpa"))
+    for arm_label, preset, ckpt_path in specs:
+        probe_model = build_stage1_model(preset, attn_backend="sdpa")
+        has_engram = getattr(probe_model, "engram", None) is not None
+        del probe_model
+        default_eb = "mapped_uva_fp16" if has_engram else None
+
+        def _builder(p: str = ckpt_path, pr: str = preset) -> torch.nn.Module:
+            m = build_stage1_model(pr, attn_backend="sdpa")
             return _load_checkpoint_into_model(m, p)
 
         entries.append(
@@ -425,7 +429,7 @@ def run_checkpoint_profile(
                 dtype_label="fp32",
                 dtype=torch.float32,
                 quant_w4=False,
-                engram_backend=None,
+                engram_backend=default_eb,
                 overlap_stream=False,
                 kv_lengths=kv_lens,
                 prompt_len=512,
@@ -442,7 +446,7 @@ def run_checkpoint_profile(
                 dtype_label="bf16",
                 dtype=torch.bfloat16,
                 quant_w4=False,
-                engram_backend=None,
+                engram_backend=default_eb,
                 overlap_stream=False,
                 kv_lengths=kv_lens,
                 prompt_len=512,
@@ -459,7 +463,7 @@ def run_checkpoint_profile(
                 dtype_label="triton_w4",
                 dtype=torch.float32,
                 quant_w4=True,
-                engram_backend=None,
+                engram_backend=default_eb,
                 overlap_stream=False,
                 kv_lengths=None,
                 prompt_len=512,
@@ -469,6 +473,31 @@ def run_checkpoint_profile(
                 max_start_temp_c=max_start_temp_c,
             )
         )
+        if has_engram:
+            for eb_name, ovl in (
+                ("mapped_uva_fp16", True),
+                ("pinned_h2d_fp16", False),
+                ("pinned_h2d_int8", False),
+                ("gaterq", False),
+            ):
+                label = f"fp32_{eb_name}{'_ovl' if ovl else ''}"
+                entries.append(
+                    _profile_arm_mode(
+                        arm_label,
+                        _builder,
+                        dtype_label=label,
+                        dtype=torch.float32,
+                        quant_w4=False,
+                        engram_backend=eb_name,
+                        overlap_stream=ovl,
+                        kv_lengths=None,
+                        prompt_len=512,
+                        decode_len=256,
+                        chunk_size=256,
+                        cooldown_s=cooldown_s,
+                        max_start_temp_c=max_start_temp_c,
+                    )
+                )
 
     peak_smi = max((e["throughput"]["nvidia_smi_used_mib"] or 0.0) for e in entries)
     any_throttle = any(e["throughput"]["throttling_suspected"] for e in entries)
@@ -508,8 +537,9 @@ def main() -> None:
         "--checkpoint",
         action="append",
         default=[],
-        help="Checkpoint spec as LABEL=PATH (repeatable) for trained EMA profiling",
+        help="Checkpoint spec as LABEL=PATH or LABEL=MODEL:PATH (repeatable)",
     )
+    parser.add_argument("--model", type=str, default="arm0_dense", help="Default preset name")
     parser.add_argument("--cooldown-s", type=float, default=10.0)
     parser.add_argument("--max-start-temp-c", type=float, default=72.0)
     parser.add_argument(
@@ -518,12 +548,7 @@ def main() -> None:
     args = parser.parse_args()
 
     if args.checkpoint:
-        specs: list[tuple[str, str]] = []
-        for item in args.checkpoint:
-            if "=" not in item:
-                raise SystemExit(f"Expected --checkpoint LABEL=PATH, got {item!r}")
-            lbl, path = item.split("=", 1)
-            specs.append((lbl.strip(), path.strip()))
+        specs = [parse_checkpoint_spec(item, default_preset=args.model) for item in args.checkpoint]
         run_checkpoint_profile(
             specs=specs,
             out_path=args.output,

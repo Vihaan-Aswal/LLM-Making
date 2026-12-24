@@ -222,3 +222,34 @@ def test_quantize_model_in_place_and_rtn_single_pass_exact() -> None:
     )
     assert q_in is model_ref
     assert isinstance(model_ref.prelude_blocks[0].attn.w_q, TritonW4Linear)
+
+
+@pytest.mark.cpu
+def test_quantize_model_shares_engram_e_flat_on_deepcopy() -> None:
+    from src.model import DenseTransformerLM, toy_engram_config, toy_hero_config
+
+    for model in (
+        DenseTransformerLM(toy_engram_config()).eval(),
+        LoopedTransformerLM(toy_hero_config("loop_mup")).eval(),
+    ):
+        assert model.engram is not None
+        first_lin = (
+            model.blocks[0].attn.w_q
+            if hasattr(model, "blocks")
+            else model.prelude_blocks[0].attn.w_q
+        )
+        orig_w = first_lin.weight.clone()
+        q_model, _ = quantize_model(
+            model, method="rtn", group_size=128, backend="fake_quant", in_place=False
+        )
+        assert q_model.engram is not None
+        # e_flat must be shared (0 B duplicate), while quantized linears stay isolated.
+        assert q_model.engram.e_flat is model.engram.e_flat
+        q_lin = (
+            q_model.blocks[0].attn.w_q
+            if hasattr(q_model, "blocks")
+            else q_model.prelude_blocks[0].attn.w_q
+        )
+        assert q_lin is not first_lin
+        assert torch.equal(first_lin.weight, orig_w)
+        assert not torch.equal(q_lin.weight, orig_w)

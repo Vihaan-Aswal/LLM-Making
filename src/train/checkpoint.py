@@ -98,9 +98,13 @@ def save_checkpoint(
 
     latest_path = out_dir / "latest.pt"
     prev_path = out_dir / "prev_latest.pt"
+    tmp_latest = out_dir / ".latest.pt.tmp"
+    # Write tmp_latest completely BEFORE rotating latest.pt -> prev_latest.pt so
+    # SIGKILL mid-write never leaves latest.pt absent on restart.
+    torch.save(payload, tmp_latest)
     if latest_path.exists():
         os.replace(latest_path, prev_path)
-    _atomic_torch_save(payload, latest_path)
+    os.replace(tmp_latest, latest_path)
 
     if milestone_name is not None:
         m_path = out_dir / milestone_name
