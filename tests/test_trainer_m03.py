@@ -516,16 +516,16 @@ def test_arm1_to_arm4_spike_config_and_no_resume_jsonl_reset(tmp_path: Path) -> 
 
     from src.train.logging_utils import JSONLLogger
 
-    for fname in (
-        "arm1_dense_muon.yaml",
-        "arm2_loop_lpt.yaml",
-        "arm3_dense_engram.yaml",
-        "arm4_hero_dualspine.yaml",
+    for fname, expected_cap in (
+        ("arm1_dense_muon.yaml", 10.5),
+        ("arm2_loop_lpt.yaml", 12.5),
+        ("arm3_dense_engram.yaml", 12.5),
+        ("arm4_hero_dualspine.yaml", 12.5),
     ):
         cfg = TrainConfig.from_yaml(REPO_ROOT / "configs" / fname)
         assert cfg.spike_limit == 50
         assert cfg.spike_multiplier == 10.0
-        assert cfg.max_job_usd == 10.5
+        assert cfg.max_job_usd == expected_cap
 
     # Verify JSONLLogger.trim_after_step(0) cleanly resets leftover aborted metrics.jsonl.
     mpath = tmp_path / "metrics.jsonl"

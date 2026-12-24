@@ -64,14 +64,16 @@ Single source of truth for the complete **Stage 1 push-button launch sequence** 
     - **Month 1 Final Closing Balance:** **`$28.26 / $30.00` metered (`$0.00` billed)** — Month 1 cloud compute sealed after `P7a–b` (`ADR-011`)! Month 2 queue is now strictly `Arm 2` + `Arm 3` + `Arm 4 Hero`.
     - Outputs: `logs/arm1_dense_muon_summary.json`, `logs/s1_arm1_dense_muon_metrics.jsonl`
 
-- [ ] **4. `M09` Loop Pilots (`P7a–b` → lock `ADR-011`) + Full `Arm 2` *(Month 2)*:**
+- [ ] **4. `M09` Loop Pilots (`P7a–b` → lock `ADR-011`) *(DONE in Month 1, post-`78b90b0`)*:**
   - [x] `uv run modal run scripts/modal_pilots.py --group loop --optimizer polar5 --adamw-lr 6e-4 --muon-lr 1.5e-3` *(completed `ap-o02txfkO06aVIilQ5fpYtw`, `16m1s`, est. `$1.2302`, **`Metered Cost: $28.26`, `Billed Cost: $0.00`**)*
   - [x] **Locked `ADR-011` (2026-12-23):** **`P7a` `Loop-μP`** (`c_branch=1/3`, `L_unique=8` init, **`val_bpb=1.199715`**, `val_loss=3.578168`, `max_gn=6.00`, `0` spikes, `recursion_rms=[1.284, 1.953, 2.742]`, `c1_grad=2.39e-3`) beat `P7b` `N_rec` (`val_bpb=1.200419`, `max_gn=7.58`, `recursion_rms=[11.057, 3.073, 2.567]`). Updated `configs/arm2_loop_lpt.yaml` & `configs/arm4_hero_dualspine.yaml` (`lr_status: LOCKED`).
-  - [ ] `uv run modal run scripts/modal_train_s1.py --config configs/arm2_loop_lpt.yaml --optimizer polar5 --adamw-lr 6e-4 --muon-lr 1.5e-3 --micro-batch-2k 32 --micro-batch-8k 8` *(Month 2)*
 
-- [ ] **5. `M11` Month 2 (`Arm 3` + `Arm 4 Hero`, est. `~$14.05 / $30.00`):**
-  - `uv run modal run scripts/modal_train_s1.py --config configs/arm3_dense_engram.yaml --optimizer <ADR010_OPT> --adamw-lr <BEST_ADAMW> --muon-lr <BEST_MUON> --micro-batch-2k <M06_MB2K> --micro-batch-8k <M06_MB8K>` *(est. `~$6.91`)*
-  - `uv run modal run scripts/modal_train_s1.py --config configs/arm4_hero_dualspine.yaml --optimizer <ADR010_OPT> --adamw-lr <BEST_ADAMW> --muon-lr <BEST_MUON> --micro-batch-2k <M06_MB2K> --micro-batch-8k <M06_MB8K>` *(est. `~$7.14`)*
+- [ ] **5. Month 2 Queue (`FULL_TIMEOUT_S=9000`, `max_job_usd=12.5`, `mb_2k=32 / mb_8k=8` frozen):**
+  *(Corrected post-`78b90b0` run order: **`Arm 3` first**, then budget-gate **`Arm 4 Hero`** vs. **`Arm 2`** under Month 2 `$29` cap.)*
+  - [ ] **5a. `Arm 3` (`arm3_dense_engram`, est. `~$8.5–$9.1`):** `uv run modal run scripts/modal_train_s1.py --config configs/arm3_dense_engram.yaml --optimizer polar5 --adamw-lr 6e-4 --muon-lr 1.5e-3 --micro-batch-2k 32 --micro-batch-8k 8`
+  - [ ] **5b. Budget-Gate `Arm 4 Hero` (`arm4_hero_p7a`, est. `~$10.0–$11.0`)** vs. **`Arm 2` (`arm2_loop_p7a`, est. `~$9.6–$10.5`):**
+    - `uv run modal run scripts/modal_train_s1.py --config configs/arm4_hero_dualspine.yaml --optimizer polar5 --adamw-lr 6e-4 --muon-lr 1.5e-3 --micro-batch-2k 32 --micro-batch-8k 8`
+    - `uv run modal run scripts/modal_train_s1.py --config configs/arm2_loop_lpt.yaml --optimizer polar5 --adamw-lr 6e-4 --muon-lr 1.5e-3 --micro-batch-2k 32 --micro-batch-8k 8`
 
 - [ ] **6. Post-Run Cloud Check:**
   - `uv run modal app list` *(confirm **`0` active apps**)*

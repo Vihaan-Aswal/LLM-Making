@@ -10,6 +10,7 @@ Open-source (Apache-2.0) two-stage Tiny-LLM research & engineering suite:
 
 | When Touching | Authoritative Spec |
 | :--- | :--- |
+| Current state, locked configs, & next entrypoints | `docs/CURRENT_STATE.md` *(read matching section on demand; overwrite in-place)* |
 | Locked constants, scope, or proposing any change | `docs/02_CHANGE_CONTROL_AND_ADRS.md` (`ADR-001`–`ADR-022`) |
 | `src/data/`, `src/model/`, `src/optim/` (Stage 1) | `docs/04_STAGE1_ARCHITECTURE_SPEC.md` |
 | `src/eval/`, `src/quant/`, `src/train/`, Modal configs | `docs/05_EXPERIMENTS_EVAL_AND_HARDWARE.md` |
@@ -29,7 +30,7 @@ Open-source (Apache-2.0) two-stage Tiny-LLM research & engineering suite:
   - SDPA (`B=2, Q=12, KV=3 GQA, T=512, D=64, enable_gqa=True`): `FLASH` unsupported on `sm_75`; `FP32` `EFFICIENT` (`0.617 ms`), `FP16` `EFFICIENT` (`1.447 ms`), `BF16` `MATH` only (`2.685 ms`).
   - `torch.compile` (Inductor/Triton, `FP32`): **OK (`max_diff=1.91e-06`)**.
   - Triton Mapped-UVA (`cudaHostAllocMapped`, `1 KB`, `correct=True`): **`median=60.9 µs`, `p95=129.2 µs`, `mean=75.2 µs`** (`3.46×` slower than `17.6 µs` pinned H2D in WSL2 per-iter timed probe; revisit native CUDA / Stream-1 overlap at `M10`).
-- **Cloud (`Modal` `RTX PRO 6000` `96 GB` `$3.84/hr` all-in; `H100` `$4.74/hr` fallback):** Pretraining, compiled `FlexAttention` `BACKEND="FLASH"`, and Stage 2 RL ONLY. **NEVER launch paid/cloud runs until local `pytest` passes `100%` AND the human approves.**
+- **Cloud (`Modal` `H100 80GB` `$4.74/hr` all-in, `M06`-locked primary; `RTX PRO 6000` `96 GB` `$3.84/hr` fallback):** Pretraining, compiled `FlexAttention` `BACKEND="FLASH"`, and Stage 2 RL ONLY. **NEVER launch paid/cloud runs until local `pytest` passes `100%` AND the human approves.**
 - **Standard Commands (run from `/home/vihaan/tiny-llm-lab` in WSL2):**
   ```bash
   source "$HOME/.local/bin/env"                  # ensure uv is on PATH in non-login shells

@@ -37,7 +37,7 @@ from src.train.trainer import Stage1Trainer  # noqa: E402
 
 DRYRUN_TIMEOUT_S = 600
 DRYRUN_MAX_JOB_USD = 0.50
-FULL_TIMEOUT_S = 7200
+FULL_TIMEOUT_S = 9000
 
 
 def prepare_train_run_config(

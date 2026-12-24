@@ -1,0 +1,70 @@
+{
+  "dataset": "akariasai/PopQA",
+  "split": "test",
+  "cache_path": "artifacts/eval_cache/popqa_1000.jsonl",
+  "stratification": {
+    "method": "s_pop top-500 high_freq + bottom-500 long_tail (tie-broken by id)",
+    "high_freq_s_pop_range": [
+      116553,
+      15101521
+    ],
+    "long_tail_s_pop_range": [
+      2,
+      57
+    ]
+  },
+  "device": "NVIDIA GeForce GTX 1650 Ti",
+  "precision": "fp32",
+  "arms": {
+    "arm0_dense_adamw": {
+      "checkpoint": "artifacts/checkpoints/arm0_ema_final.pt",
+      "high_freq": {
+        "n_prompts": 500,
+        "mean_logprob": -14.30216,
+        "greedy_exact_match": 0.0
+      },
+      "long_tail": {
+        "n_prompts": 500,
+        "mean_logprob": -15.776,
+        "greedy_exact_match": 0.002
+      },
+      "overall": {
+        "n_prompts": 1000,
+        "mean_logprob": -15.03908,
+        "greedy_exact_match": 0.001
+      }
+    },
+    "arm1_dense_muon": {
+      "checkpoint": "artifacts/checkpoints/arm1_ema_final.pt",
+      "high_freq": {
+        "n_prompts": 500,
+        "mean_logprob": -13.77025,
+        "greedy_exact_match": 0.0
+      },
+      "long_tail": {
+        "n_prompts": 500,
+        "mean_logprob": -16.05632,
+        "greedy_exact_match": 0.0
+      },
+      "overall": {
+        "n_prompts": 1000,
+        "mean_logprob": -14.91328,
+        "greedy_exact_match": 0.0
+      }
+    }
+  },
+  "delta_arm1_minus_arm0": {
+    "high_freq": {
+      "mean_logprob": 0.53191,
+      "greedy_exact_match": 0.0
+    },
+    "long_tail": {
+      "mean_logprob": -0.28032,
+      "greedy_exact_match": -0.002
+    },
+    "overall": {
+      "mean_logprob": 0.1258,
+      "greedy_exact_match": -0.001
+    }
+  }
+}
