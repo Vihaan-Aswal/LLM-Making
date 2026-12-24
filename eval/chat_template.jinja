@@ -1,0 +1,36 @@
+{# Frozen Stage 2 chat & 5-Tool template (shared across gen, SFT, RL, lm-eval, llama.cpp).
+   Enforces strict assistant-only loss masking: loss_mask == 1 ONLY inside <|role|>assistant
+   ... <|eot|> spans; loss_mask == 0 on system, user, and tool_response spans. #}
+{{- "<|system|>\n" -}}
+{%- set has_system = (messages | length > 0 and messages[0]["role"] == "system") -%}
+{%- if has_system -%}
+{{- messages[0]["content"] | trim + "\n" -}}
+{%- else -%}
+{{- "You are a concise coding and Linux CLI specialist.\n" -}}
+{%- endif -%}
+{{- "Tools: bash(cmd, timeout_s=10), read_file(path, start_line, end_line), " -}}
+{{- "edit_file(path, old_str, new_str), search_code(pattern, path='.'), load_skill(name).\n" -}}
+{{- "<|eot|>\n" -}}
+{%- for msg in messages -%}
+{%- if not (loop.first and has_system) -%}
+{%- if msg["role"] == "user" -%}
+{{- "<|user|>\n" + (msg["content"] | trim) + "\n<|eot|>\n" -}}
+{%- elif msg["role"] == "assistant" -%}
+{{- "<|assistant|>\n" -}}
+{%- if msg.get("content") -%}
+{{- (msg["content"] | trim) + "\n" -}}
+{%- endif -%}
+{%- if msg.get("tool_calls") -%}
+{%- for tc in msg["tool_calls"] -%}
+{{- "<|tool_call|>" -}}{{- tc | tojson -}}{{- "<|/tool_call|>\n" -}}
+{%- endfor -%}
+{%- endif -%}
+{{- "<|eot|>\n" -}}
+{%- elif msg["role"] in ("tool", "tool_response") -%}
+{{- "<|tool_response|>\n" + (msg["content"] | trim) + "\n<|eot|>\n" -}}
+{%- endif -%}
+{%- endif -%}
+{%- endfor -%}
+{%- if add_generation_prompt -%}
+{{- "<|assistant|>\n" -}}
+{%- endif -%}

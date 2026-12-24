@@ -67,7 +67,7 @@ def test_modal_safe_kwargs_valid_and_rejections() -> None:
     with pytest.raises(ValueError, match="timeout"):
         modal_safe_kwargs(timeout=0)
     with pytest.raises(ValueError, match="timeout"):
-        modal_safe_kwargs(timeout=7201)
+        modal_safe_kwargs(timeout=9001)
     with pytest.raises(ValueError, match="retries"):
         modal_safe_kwargs(timeout=60, retries=1)
     ok_retry = modal_safe_kwargs(

@@ -1,0 +1,67 @@
+{
+  "binaries": {
+    "llama_cli": null,
+    "llama_bench": null,
+    "bwrap": null
+  },
+  "local_ggufs": [],
+  "disk_free_gb": {
+    "wsl_ext4_root": 935.32,
+    "windows_d": 342.41
+  },
+  "gpu": {
+    "name": "NVIDIA GeForce GTX 1650 Ti",
+    "total_mib": 4096.0,
+    "free_mib": 3807.0,
+    "used_mib": 129.0
+  },
+  "hf_repos": [
+    {
+      "repo_id": "openbmb/MiniCPM5-2B-SFT",
+      "reachable": true,
+      "gated": false,
+      "sha": "9db063584f59cda95a5bef6bb7a4b4eda1ebd33e",
+      "license": "apache-2.0"
+    },
+    {
+      "repo_id": "openbmb/MiniCPM5-2B-Midtrain",
+      "reachable": true,
+      "gated": false,
+      "sha": "cceb0a157ba55ad5feb380dab1ce1909a76abf68",
+      "license": "apache-2.0"
+    },
+    {
+      "repo_id": "openbmb/MiniCPM5-2B",
+      "reachable": true,
+      "gated": false,
+      "sha": "d51d4c66ed6602a87bb6db31e61f0517e04cac22",
+      "license": "apache-2.0"
+    },
+    {
+      "repo_id": "openbmb/MiniCPM5-2B-DSpark",
+      "reachable": true,
+      "gated": false,
+      "sha": "a63eb96b9bba7e999639d3fe3b6d70a0ea38eabd",
+      "license": "apache-2.0"
+    }
+  ],
+  "ready_for_live_m16_bench": false,
+  "missing_prerequisites": [
+    "llama-cli",
+    "llama-bench",
+    "bwrap (bubblewrap)",
+    "local Q4_K_M .gguf checkpoint"
+  ],
+  "setup_commands": [
+    "sudo apt-get update && sudo apt-get install -y bubblewrap cmake ninja-build",
+    "git clone https://github.com/ggml-org/llama.cpp ~/llama.cpp && cmake -B ~/llama.cpp/build -S ~/llama.cpp -DGGML_CUDA=ON -DCMAKE_CUDA_ARCHITECTURES=75 && cmake --build ~/llama.cpp/build -j",
+    "# Download Q4_K_M GGUF for openbmb/MiniCPM5-2B baseline into artifacts/gguf/",
+    "# Run: uv run python scripts/stage2_m16_setup_bench.py --bench --gguf artifacts/gguf/<model>-Q4_K_M.gguf"
+  ],
+  "recommended_serving_flags": [
+    "-ctk q8_0",
+    "-ctv q8_0",
+    "--min-p 0.0",
+    "-c 16384"
+  ]
+}

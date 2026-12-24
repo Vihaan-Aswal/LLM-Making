@@ -35,5 +35,5 @@
 
 ## 5. Stage 2 (`M16`–`M17`) Readiness & Scaffolding
 *When to read: working on Stage 2 (`MiniCPM5-2B-SFT`, skills, template, or `bwrap` sandbox).*
-- **Status:** Wave 3 pending (`M16` probe/setup script, `skills/`, `eval/chat_template.jinja`, `src/stage2/sandbox.py`).
+- **Status:** `M16` readiness probed (`logs/stage2/m16_readiness.json`; all 4 `openbmb/MiniCPM5-2B*` repos reachable & `apache-2.0`; missing `llama-cli`, `llama-bench`, `bwrap`, local `.gguf`). `M17` scaffolded (`skills/`, `eval/chat_template.jinja`, `src/stage2/sandbox.py`, `tests/test_stage2_m17.py`).
 - **Locked Rules:** Start from `openbmb/MiniCPM5-2B-SFT`/`Midtrain` (NOT final `MiniCPM5-2B`); `llama.cpp` `--min-p 0.0 -ctk q8_0 -ctv q8_0`; `loss_mask == 0` on non-assistant tokens; `--unshare-all` `bwrap` + `.git` scrub.
