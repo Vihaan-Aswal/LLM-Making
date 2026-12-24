@@ -143,8 +143,9 @@ def scrub_git_history(repo_copy_dir: str | Path) -> None:
 def _apply_rlimits(limits: SandboxLimits) -> None:
     resource.setrlimit(resource.RLIMIT_AS, (limits.memory_limit_bytes, limits.memory_limit_bytes))
     resource.setrlimit(resource.RLIMIT_CPU, (limits.cpu_seconds, limits.cpu_seconds))
-    resource.setrlimit(resource.RLIMIT_NPROC, (limits.max_procs, limits.max_procs))
     resource.setrlimit(resource.RLIMIT_FSIZE, (limits.max_file_bytes, limits.max_file_bytes))
+    # Do NOT set tight RLIMIT_NPROC before bwrap clone() on Linux/WSL2: RLIMIT_NPROC is
+    # enforced per-UID across namespaces, causing `bwrap: Creating new namespace failed: EAGAIN`.
 
 
 def run_sandboxed_bash(

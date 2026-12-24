@@ -21,6 +21,8 @@ research/digest_parts/
 /shards/
 /checkpoints/
 artifacts/eval_cache/
+artifacts/tools/
+artifacts/stage2/
 wandb/
 *.pt
 *.pth

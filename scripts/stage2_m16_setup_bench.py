@@ -12,14 +12,33 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import shutil
 import subprocess
+import threading
 import urllib.request
 from pathlib import Path
 from typing import Any
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_OUT_DIR = REPO_ROOT / "logs" / "stage2"
+DEFAULT_LLAMA_DIR = REPO_ROOT / "artifacts" / "tools" / "llama.cpp" / "llama-b13678"
+
+SANITY_PROMPTS: tuple[tuple[str, str], ...] = (
+    (
+        "python_fn",
+        "Write a concise Python function `is_palindrome(s: str) -> bool` ignoring spaces and case.",
+    ),
+    (
+        "bash_cmd",
+        "Give a single POSIX shell command to list the 5 largest files under the "
+        "current directory.",
+    ),
+    (
+        "git_undo",
+        "In one sentence, what git command unstages a file without discarding working-tree edits?",
+    ),
+)
 
 HF_REPOS: tuple[str, ...] = (
     "openbmb/MiniCPM5-2B-SFT",
@@ -73,9 +92,64 @@ def _gpu_vram_info() -> dict[str, Any]:
         return {"error": str(exc)}
 
 
+def _resolve_bin(name: str) -> str | None:
+    on_path = shutil.which(name)
+    if on_path is not None:
+        return on_path
+    local = DEFAULT_LLAMA_DIR / name
+    return str(local) if local.is_file() else None
+
+
+def _llama_env(bin_path: str) -> dict[str, str]:
+    env = dict(os.environ)
+    bin_dir = str(Path(bin_path).resolve().parent)
+    prev = env.get("LD_LIBRARY_PATH", "")
+    env["LD_LIBRARY_PATH"] = f"{bin_dir}:{prev}" if prev else bin_dir
+    return env
+
+
+def _has_repetition_loop(text: str, *, ngram_words: int = 8, min_repeats: int = 3) -> bool:
+    words = text.split()
+    if len(words) < ngram_words * min_repeats:
+        return False
+    counts: dict[tuple[str, ...], int] = {}
+    for i in range(len(words) - ngram_words + 1):
+        ng = tuple(words[i : i + ngram_words])
+        c = counts.get(ng, 0) + 1
+        if c >= min_repeats:
+            return True
+        counts[ng] = c
+    return False
+
+
+def _run_with_peak_vram(
+    cmd: list[str], *, env: dict[str, str], timeout_s: int = 300
+) -> tuple[subprocess.CompletedProcess[str], float | None]:
+    peak_mib: list[float] = []
+    stop_ev = threading.Event()
+
+    def _poll() -> None:
+        while not stop_ev.is_set():
+            info = _gpu_vram_info()
+            if "used_mib" in info:
+                peak_mib.append(float(info["used_mib"]))
+            stop_ev.wait(0.15)
+
+    t = threading.Thread(target=_poll, daemon=True)
+    t.start()
+    try:
+        proc = subprocess.run(
+            cmd, capture_output=True, text=True, timeout=timeout_s, env=env, check=False
+        )
+    finally:
+        stop_ev.set()
+        t.join(timeout=2.0)
+    return proc, (max(peak_mib) if peak_mib else None)
+
+
 def run_probe(*, check_hf: bool = True) -> dict[str, Any]:
-    llama_cli = shutil.which("llama-cli")
-    llama_bench = shutil.which("llama-bench")
+    llama_cli = _resolve_bin("llama-cli")
+    llama_bench = _resolve_bin("llama-bench")
     bwrap = shutil.which("bwrap")
     ggufs = sorted(str(p) for p in REPO_ROOT.glob("**/*.gguf"))
 
@@ -122,21 +196,27 @@ def run_probe(*, check_hf: bool = True) -> dict[str, Any]:
     }
 
 
-def run_live_bench(gguf_path: Path, out_path: Path) -> dict[str, Any]:
-    llama_bench = shutil.which("llama-bench")
+def run_live_bench(gguf_path: Path, out_path: Path | None = None) -> dict[str, Any]:
+    llama_bench = _resolve_bin("llama-bench")
+    llama_cli = _resolve_bin("llama-cli")
     if llama_bench is None:
-        raise RuntimeError("llama-bench not found on PATH; run --probe for setup instructions.")
+        raise RuntimeError("llama-bench not found; run --probe for setup instructions.")
     if not gguf_path.is_file():
         raise FileNotFoundError(f"GGUF not found: {gguf_path}")
 
+    env = _llama_env(llama_bench)
     cmd = [
         llama_bench,
         "-m",
         str(gguf_path),
+        "-ngl",
+        "99",
         "-p",
         "512",
         "-n",
         "128",
+        "-r",
+        "3",
         "-ctk",
         "q8_0",
         "-ctv",
@@ -144,15 +224,79 @@ def run_live_bench(gguf_path: Path, out_path: Path) -> dict[str, Any]:
         "-o",
         "json",
     ]
-    raw = subprocess.check_output(cmd, text=True, timeout=300)
-    payload = {
+    proc, peak_vram_mib = _run_with_peak_vram(cmd, env=env, timeout_s=300)
+    if proc.returncode != 0:
+        raise RuntimeError(f"llama-bench failed (rc={proc.returncode}): {proc.stderr[-800:]}")
+    # llama-bench prints JSON array on stdout (possibly after backend warnings on stderr).
+    raw_out = proc.stdout.strip()
+    start_idx = raw_out.find("[")
+    bench_rows = json.loads(raw_out[start_idx:] if start_idx >= 0 else raw_out)
+
+    pp512 = next((r for r in bench_rows if r.get("n_prompt") == 512 and r.get("n_gen") == 0), {})
+    tg128 = next((r for r in bench_rows if r.get("n_gen") == 128 and r.get("n_prompt") == 0), {})
+
+    sanity_results: list[dict[str, Any]] = []
+    if llama_cli is not None:
+        cli_env = _llama_env(llama_cli)
+        for label, prompt in SANITY_PROMPTS:
+            cli_cmd = [
+                llama_cli,
+                "-m",
+                str(gguf_path),
+                "-ngl",
+                "99",
+                "-ctk",
+                "q8_0",
+                "-ctv",
+                "q8_0",
+                "--min-p",
+                "0.0",
+                "--temp",
+                "0.0",
+                "-n",
+                "96",
+                "-c",
+                "2048",
+                "-st",
+                "--no-display-prompt",
+                "-p",
+                prompt,
+            ]
+            c_proc, c_peak = _run_with_peak_vram(cli_cmd, env=cli_env, timeout_s=120)
+            txt = c_proc.stdout.strip()
+            loop_hit = _has_repetition_loop(txt)
+            sanity_results.append(
+                {
+                    "id": label,
+                    "prompt": prompt,
+                    "exit_code": c_proc.returncode,
+                    "peak_nvidia_smi_mib": c_peak,
+                    "repetition_loop_detected": loop_hit,
+                    "output_preview": txt[:320],
+                }
+            )
+
+    payload: dict[str, Any] = {
         "gguf": str(gguf_path),
-        "flags": ["-ctk q8_0", "-ctv q8_0", "--min-p 0.0 (serving)"],
+        "gguf_size_bytes": gguf_path.stat().st_size,
+        "flags": ["-ngl 99", "-ctk q8_0", "-ctv q8_0", "--min-p 0.0 (serving)"],
+        "pp512_tok_per_s": round(float(pp512.get("avg_ts", 0.0)), 2),
+        "pp512_stddev": round(float(pp512.get("stddev_ts", 0.0)), 2),
+        "tg128_tok_per_s": round(float(tg128.get("avg_ts", 0.0)), 2),
+        "tg128_stddev": round(float(tg128.get("stddev_ts", 0.0)), 2),
+        "peak_nvidia_smi_mib": peak_vram_mib,
         "gpu": _gpu_vram_info(),
-        "llama_bench_output": json.loads(raw),
+        "sanity_prompts": sanity_results,
+        "all_sanity_clean": (
+            all(r["exit_code"] == 0 and not r["repetition_loop_detected"] for r in sanity_results)
+            if sanity_results
+            else False
+        ),
+        "llama_bench_output": bench_rows,
     }
-    out_path.parent.mkdir(parents=True, exist_ok=True)
-    out_path.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
+    if out_path is not None:
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        out_path.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
     return payload
 
 

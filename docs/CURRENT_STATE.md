@@ -35,5 +35,5 @@
 
 ## 5. Stage 2 (`M16`–`M17`) Readiness & Scaffolding
 *When to read: working on Stage 2 (`MiniCPM5-2B-SFT`, skills, template, or `bwrap` sandbox).*
-- **Status:** `M16` readiness probed (`logs/stage2/m16_readiness.json`; all 4 `openbmb/MiniCPM5-2B*` repos reachable & `apache-2.0`; missing `llama-cli`, `llama-bench`, `bwrap`, local `.gguf`). `M17` scaffolded (`skills/`, `eval/chat_template.jinja`, `src/stage2/sandbox.py`, `tests/test_stage2_m17.py`).
+- **Status:** `M16` baseline DONE (`logs/stage2/m16_minicpm5_baseline.json`; `llama.cpp b13678` CUDA 12.8 `sm_75` in `artifacts/tools/llama.cpp/llama-b13678/`). `SFT Q4_K_M`: `pp512=377.09`, `tg128=83.80 tok/s`, `1,838 MiB`; `2B Q4_K_M`: `pp512=357.45`, `tg128=78.48 tok/s`, `1,831 MiB` (both `0` loops). Live **`bwrap` (`M17`) PASS** (`--unshare-all`, `RLIMIT_AS/CPU/FSIZE`, `RLIMIT_NPROC` removed from pre-`clone()`).
 - **Locked Rules:** Start from `openbmb/MiniCPM5-2B-SFT`/`Midtrain` (NOT final `MiniCPM5-2B`); `llama.cpp` `--min-p 0.0 -ctk q8_0 -ctv q8_0`; `loss_mask == 0` on non-assistant tokens; `--unshare-all` `bwrap` + `.git` scrub.

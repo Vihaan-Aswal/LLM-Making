@@ -132,7 +132,15 @@ def test_bwrap_command_construction_and_security_guards(tmp_path: Path) -> None:
     assert len(trunc) <= MAX_OUTPUT_CHARS
     assert "truncated" in trunc
 
-    # Fail-closed when bwrap is missing.
+    # Fail-closed when bwrap is missing; live isolation check when installed.
     if shutil.which("bwrap") is None:
         with pytest.raises(SandboxUnavailableError):
             run_sandboxed_bash("echo hi", workspace_dir=ws, host_repo_root=REPO_ROOT)
+    else:
+        res = run_sandboxed_bash(
+            "echo LIVE_BWRAP_OK && test ! -e /workspace/.git",
+            workspace_dir=ws,
+            host_repo_root=REPO_ROOT,
+        )
+        assert res["exit_code"] == 0, f"bwrap failed: {res}"
+        assert "LIVE_BWRAP_OK" in str(res["stdout"])
