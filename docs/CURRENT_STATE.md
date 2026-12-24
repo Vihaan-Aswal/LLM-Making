@@ -29,7 +29,8 @@
 *When to read: running Stage 1 local evaluations or regenerating plots/tables.*
 - **Checkpoints (gitignored):** `artifacts/checkpoints/arm0_ema_final.pt`, `artifacts/checkpoints/arm1_ema_final.pt`.
 - **Eval JSONs:** `logs/eval/{m12,m13,m14}_arm0_vs_arm1_*.json`, `logs/eval/popqa_arm0_vs_arm1.json`, `logs/eval/sv_spectrum_arm0_vs_arm1.json`.
-- **Scripts:** `scripts/eval_stage1.py`, `scripts/audit_quant_m12.py`, `scripts/profile_sm75.py`, `scripts/eval_popqa.py`, `scripts/analyze_sv_spectrum.py`, `scripts/build_m15_report.py` *(Wave 2)*.
+- **Scripts:** `scripts/eval_stage1.py`, `scripts/audit_quant_m12.py`, `scripts/profile_sm75.py`, `scripts/eval_popqa.py`, `scripts/analyze_sv_spectrum.py`, `scripts/build_m15_report.py`.
+- **`M15` Outputs:** `reports/m15/{fig1..fig4}.{png,svg}`, `reports/m15/tables.{md,tex}` (auto-fills `PENDING_MONTH_2`).
 - **Local Cache (gitignored):** `artifacts/eval_cache/popqa_1000.jsonl`.
 
 ## 5. Stage 2 (`M16`–`M17`) Readiness & Scaffolding
