@@ -1,0 +1,16 @@
+root ::= assistant-text (tool-call ws)?
+
+assistant-text ::= ([^<] | "<" [^|] | "<|" [^t] | "<|t" [^o])*
+tool-call ::= "<|tool_call|>" ws call-body ws "<|/tool_call|>"
+call-body ::= call-bash | call-read | call-edit | call-search | call-skill
+
+call-bash ::= "{" ws "\"name\"" ws ":" ws "\"bash\"" ws "," ws "\"args\"" ws ":" ws "{" ws "\"cmd\"" ws ":" ws string (ws "," ws "\"timeout_s\"" ws ":" ws integer)? ws "}" ws "}"
+call-read ::= "{" ws "\"name\"" ws ":" ws "\"read_file\"" ws "," ws "\"args\"" ws ":" ws "{" ws "\"path\"" ws ":" ws string ws "," ws "\"start_line\"" ws ":" ws integer ws "," ws "\"end_line\"" ws ":" ws integer ws "}" ws "}"
+call-edit ::= "{" ws "\"name\"" ws ":" ws "\"edit_file\"" ws "," ws "\"args\"" ws ":" ws "{" ws "\"path\"" ws ":" ws string ws "," ws "\"old_str\"" ws ":" ws string ws "," ws "\"new_str\"" ws ":" ws string ws "}" ws "}"
+call-search ::= "{" ws "\"name\"" ws ":" ws "\"search_code\"" ws "," ws "\"args\"" ws ":" ws "{" ws "\"pattern\"" ws ":" ws string (ws "," ws "\"path\"" ws ":" ws string)? ws "}" ws "}"
+call-skill ::= "{" ws "\"name\"" ws ":" ws "\"load_skill\"" ws "," ws "\"args\"" ws ":" ws "{" ws "\"name\"" ws ":" ws string ws "}" ws "}"
+
+string ::= "\"" char* "\""
+char ::= [^"\\\x7F\x00-\x1F] | "\\" (["\\/bfnrt] | "u" [0-9a-fA-F]{4})
+integer ::= ("0" | [1-9][0-9]*)
+ws ::= [ \t\n\r]*

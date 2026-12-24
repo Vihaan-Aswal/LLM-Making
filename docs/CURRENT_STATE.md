@@ -35,5 +35,7 @@
 
 ## 5. Stage 2 (`M16`–`M17`) Readiness & Scaffolding
 *When to read: working on Stage 2 (`MiniCPM5-2B-SFT`, skills, template, or `bwrap` sandbox).*
-- **Status:** `M16` baseline DONE (`logs/stage2/m16_minicpm5_baseline.json`; `llama.cpp b13678` CUDA 12.8 `sm_75` in `artifacts/tools/llama.cpp/llama-b13678/`). `SFT Q4_K_M`: `pp512=377.09`, `tg128=83.80 tok/s`, `1,838 MiB`; `2B Q4_K_M`: `pp512=357.45`, `tg128=78.48 tok/s`, `1,831 MiB` (both `0` loops). Live **`bwrap` (`M17`) PASS** (`--unshare-all`, `RLIMIT_AS/CPU/FSIZE`, `RLIMIT_NPROC` removed from pre-`clone()`).
+- **Status:** `M16` baseline DONE (`logs/stage2/m16_minicpm5_baseline.json`; `llama.cpp b13678` CUDA 12.8 `sm_75`). `SFT Q4_K_M`: `pp512=377.09`, `tg128=83.80 tok/s`, `1,838 MiB`; `2B Q4_K_M`: `pp512=357.45`, `tg128=78.48 tok/s`, `1,831 MiB` (`0` loops). Live **`bwrap` (`M17`) PASS** (`RLIMIT_NPROC` removed pre-`clone()`).
+- **`M17` Pre-RL GBNF+`bwrap` Baseline (`logs/stage2/m17_pre_rl_baseline.json`, 24 tasks, `llama-server` warm):** `SFT`: **`6/24` (`0.2500`)**, `schema=83.33%` (`10/12`), `abstain=0.75`, `1,764 MiB`, `70.4s`. `2B`: **`7/24` (`0.2917`)**, `schema=100.0%` (`11/11`), `abstain=1.00`, `1,741 MiB`, `83.2s` (both `0/11` on `python_debug+bash_posix` due to pre-RL `<|tool_call|>` tag/edit drop).
+- **Harness Files:** `src/stage2/{tools,harness,sandbox}.py`, `eval/{tool_calling.gbnf,stage2_bench_tasks.json}`, `scripts/stage2_m17_eval.py`.
 - **Locked Rules:** Start from `openbmb/MiniCPM5-2B-SFT`/`Midtrain` (NOT final `MiniCPM5-2B`); `llama.cpp` `--min-p 0.0 -ctk q8_0 -ctv q8_0`; `loss_mask == 0` on non-assistant tokens; `--unshare-all` `bwrap` + `.git` scrub.
