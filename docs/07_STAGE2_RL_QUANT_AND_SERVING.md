@@ -1,6 +1,6 @@
 # 07 — Stage 2 Specialist RL, Quantization & 4 GB `sm_75` Serving Specification
 
-**Version:** `v2.1 (Final Pre-Build Freeze, Dec 17 2026)` · **Status:** LOCKED (`ADR-009`, `ADR-013` pending `M16` gate; as amended by `ADR-020`, `ADR-021`)  
+**Version:** `v2.1 (Final Pre-Build Freeze, Dec 17 2026)` · **Status:** LOCKED (`ADR-009`, `ADR-013` pending `M16` gate; as amended by `ADR-020`, `ADR-021`, `ADR-023`)  
 **Target Domain:** Coding & Terminal / Linux CLI Reasoning (formally confirmed at `M15`)  
 **Budget:** Saved `$20–$30` personal cash + Month 2/3 free Modal `$30` credits (after `~$12–$14` Stage 2 data factory in `docs/06`)  
 **Hard Serving Ceiling:** **`≤ 3.5 GiB` peak VRAM** (weights + KV + runtime) on **NVIDIA GTX 1650 Ti (`3,793 MiB` free, `sm_75`)** at `≥ 8K–16K` context.
@@ -17,7 +17,7 @@
 | **`microsoft/Aion-1.0-Instruct-2.3B`** (`[B09]`) | `2,288,831,488` (tied) | `28,672 B/tok` + `168 MiB` SWA cap | **`MIT`** (verified ×3) | Clean MIT license, lowest growing pure-attn KV; gated on auditing `modeling_aion_instruct.py` sliding eviction & GGUF export. |
 
 
-`Olmicro-2.7B`/`Aion-2.3B` rows above are documented alternates ONLY if `M16` re-opens via new ADR. `MiniCPM5-15B-A2.5B` MoE probe **CUT** from v2.1 core (ADR-021).
+`Olmicro-2.7B`/`Aion-2.3B` rows above are documented alternates ONLY if `M16` re-opens via new ADR. `MiniCPM5-15B-A2.5B` MoE probe **CUT** from v2.1 core (ADR-021). **Optional Reference Comparator (`ADR-023`):** `nvidia/NVIDIA-Nemotron-Labs-Dory2.0-4B` (`OpenMDW-1.1`, `k=2/4`) may be used strictly as an evaluation reference alongside unmodified `MiniCPM5-2B` (check `llama.cpp PR #32766` merge status at `M21`).
 
 ### 1.2 Hard-Excluded Models (NEVER Select as Stage 2 Weights)
 - **`LiquidAI/LFM3-1.7B` (`[P24]`):** `lfm1.0` §5b commercial-revenue ban (`≥$10M` not licensed).
@@ -59,12 +59,15 @@ Harness locked to **`verl` or `TRL` + `andrewgcodes/faircast`** on `RTX PRO 6000
    Â_i = r_shaped(y_i, q) − mean_g( r_shaped(y_g, q) )        # NO /std(r)!  NO 1/|o_i|!
    ```
    `SDPO` conditions the student/EMA self-teacher on the exact `pytest`/`bash` `stderr` traceback for dense per-token credit (zero external teacher, zero leaked gold answers — explicitly distinct from banned `[P39]` privileged-gold OPSD).
-3. **Zero-Variance Prompt Filter (`[P29]`, FIXED):** Skip policy updates **ONLY where `mean_g(r_exec) == 0`**; **NEVER skip `mean == 1` when `β > 0`** (passing prompts still train length discipline); log zero-var fraction.
+3. **Zero-Variance Prompt Filter (`[P29]`, FIXED) + `Dory 2.0` Pre-Filter & Difficulty Blend (`ADR-023`):**
+   - Online: skip policy updates **ONLY where `mean_g(r_exec) == 0`**; **NEVER skip `mean == 1` when `β > 0`** (passing prompts still train length discipline); log zero-var fraction.
+   - Pre-RL pool curation: run **8-rollout `(0,1)` pre-filter** keeping only prompts with mean reward strictly in `(0, 1)`.
+   - Difficulty-aware sampling: score prompts with **`ρ_j = 0.3·q_j + 0.7·u_j`** (`q_j` = quantile of pre-RL mean reward, `u_j ~ Uniform(0,1)`).
 4. **Truncated-IS Surrogate (`[P29]` CISPO + `[P32]` Constant Reduction + Strict Tool Masking):**
    ```text
    L_RL = − (1 / (G · MAX_TOKENS)) Σ_{i=1}^G Σ_{t ∈ assistant_only} clip(ρ_{i,t}, 1 − ε_low, 1 + ε_high) · Â_i · log π_q(y_{i,t})
    ```
-   *(Locked defaults: `G = 8`, **`μ = 2` mini-batch epochs**, two-sided `CISPO` clip (`1 − ε_low, 1 + ε_high`) if `CISPO` is active, `KL β = 0.0` `[P29]`/`[P32]`, `AdamW (0.9, 0.95)`, `LR = 1e-6`, `grad_clip = 1.0`. Optional local head-to-head vs `SAPO` `[P30]` ONLY via logged ADR.)*
+   *(Locked defaults: `G = 8`, **`μ = 2` mini-batch epochs**, two-sided `CISPO` clip (`1 − ε_low, 1 + ε_high`) if `CISPO` is active, **`>2×` sequence-average importance-ratio drift masking** (`ADR-023`), `KL β = 0.0` `[P29]`/`[P32]`, `AdamW (0.9, 0.95)`, `LR = 1e-6`, `grad_clip = 1.0`. Optional local head-to-head vs `SAPO` `[P30]` ONLY via logged ADR.)*
 
 ### 3.3 Mandatory RL Precision Layer (`[P34]` Fair Cast + `[P29]` FP32 LM-Head)
 - **FULL `Fair Cast` (`[P34]` Table 1 — half-implementation collapses to `0.00`!):**
@@ -76,7 +79,7 @@ Harness locked to **`verl` or `TRL` + `andrewgcodes/faircast`** on `RTX PRO 6000
   - `% weights changed per step ∈ [2%, 15%]` (catching RTN’s silent `0.4%` freeze `[P34]`).
 
 ### 3.4 Collapse Watchdogs, Consolidation & Hard Bans
-- **Hard Abort Watchdogs (`[P28]`, `[P29]`, `[P37]`):** Abort/intervene if truncation exceeds **`10%`** (`[P29]` App. A.15) or n-gram repetition spikes (`[P28]`). Always log token lengths split by **correct vs. incorrect** AND difficulty bin. Select final checkpoint strictly on held-out **`Pass@1` + `C_verb`** (never KL/loss alone `[P27]`/`[P28]`).
+- **Hard Abort Watchdogs (`[P28]`, `[P29]`, `[P37]`, `ADR-023`):** Abort/intervene if truncation exceeds **`10%`** (`[P29]` App. A.15) or n-gram repetition spikes (`[P28]`). **Mask sequences with `>2×` average probability-ratio drift** (`Dory 2.0`, `ADR-023`). Always log token lengths split by **correct vs. incorrect** AND difficulty bin. Select final checkpoint strictly on held-out **`Pass@1` + `C_verb`** (never KL/loss alone `[P27]`/`[P28]`).
 - **Consolidation (v2.1 CUT):** Same-Origin `MOPD` **CUT** from v2.1 core (ADR-020, backlog). Retain only **`[P28]` Unhealthy-Response Masking** + **Preflight `Γ` / Decile Audit** + optional **Checkpoint Souping** verified on dev `Pass@1 + C_verb`.
 - **HARD BANS (`ADR-009`):** **NEVER** run external-teacher OPD (`[P37]`) or privileged-trace OPSD (`[P39]`).
 

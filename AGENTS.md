@@ -11,12 +11,13 @@ Open-source (Apache-2.0) two-stage Tiny-LLM research & engineering suite:
 | When Touching | Authoritative Spec |
 | :--- | :--- |
 | Current state, locked configs, & next entrypoints | `docs/CURRENT_STATE.md` *(read matching section on demand; overwrite in-place)* |
-| Locked constants, scope, or proposing any change | `docs/02_CHANGE_CONTROL_AND_ADRS.md` (`ADR-001`–`ADR-022`) |
+| Locked constants, scope, or proposing any change | `docs/02_CHANGE_CONTROL_AND_ADRS.md` (`ADR-001`–`ADR-023`) |
 | `src/data/`, `src/model/`, `src/optim/` (Stage 1) | `docs/04_STAGE1_ARCHITECTURE_SPEC.md` |
 | `src/eval/`, `src/quant/`, `src/train/`, Modal configs | `docs/05_EXPERIMENTS_EVAL_AND_HARDWARE.md` |
 | `skills/`, `eval/chat_template.jinja`, Stage 2 data/sandbox | `docs/06_STAGE2_DATA_SKILLS_AND_FUNNEL.md` |
 | `src/stage2/` RL, quantization, `llama.cpp` serving | `docs/07_STAGE2_RL_QUANT_AND_SERVING.md` |
 | Milestones `M00`–`M22` & full canonical `NEVER` list | `docs/08_ROADMAP_AND_AGENT_RULES.md` |
+| Post-`v1.0` `v1.5` upgrade backlog *(read ONLY when planning `v1.5`)* | `docs/09_V1_5_AND_FUTURE_BACKLOG.md` |
 | Deferred cloud runs, cost caps, & billing unlock | `docs/CLOUD_QUEUE.md` |
 
 ---
@@ -67,7 +68,7 @@ Open-source (Apache-2.0) two-stage Tiny-LLM research & engineering suite:
   - Use **`verl`/`TRL` + `andrewgcodes/faircast`** (`SDPO + Dr. GRPO`, full `Fair Cast` SR+STE, `FP32` LM-head); skip ONLY `mean(r_exec)==0`; gate `ALP` strictly on `r_exec==1` with `0.2` floor.
   - Assert **`loss_mask == 0`** on all `system`/`user`/`tool_response` tokens and zero cross-`<|eos|>` bleed on packed shards.
   - Use `bwrap`/`nsjail` + `.git` history scrub + separate read-only grading container (NEVER `docker run` inside Modal).
-  - **Hard Bans:** `CC BY-NC` `Nemotron-ClimbMix`, `HuggingFaceTB/stack-edu` S3 pointers, closed APIs (`Muse`/`Gemini`/`GPT`/`Claude`), weak-teacher mixing, post-hoc PTQ `INT4` teachers, external OPD (`[P37]`), privileged-gold OPSD (`[P39]`), `W2` coding quant (`[P35]`), and `>10` static MCP schemas on `4 GB` VRAM.
+  - **Hard Bans:** `CC BY-NC` `Nemotron-ClimbMix`, `HuggingFaceTB/stack-edu` S3 pointers, closed APIs (proprietary `Muse Ember 1.1`/`Gemini`/`GPT`/`Claude`; open-weight Apache-2.0 `Muse-Glimmer-1.5-30B` allowed per `ADR-022`), weak-teacher mixing, post-hoc PTQ `INT4` teachers, external OPD (`[P37]`), privileged-gold OPSD (`[P39]`), `W2` coding quant (`[P35]`), and `>10` static MCP schemas on `4 GB` VRAM.
   - **`llama.cpp` Serving:** Pass **`--min-p 0.0`** specifically for `MiniCPM5-2B` checkpoints to prevent repetition loops; keep peak VRAM `≤ 3.5 GiB`.
 - **Modal Cost Bans:** NEVER use `modal.Sandbox` for Stage 1 (`3×` CPU/RAM billing), `region=` pinning (`1.15×–1.75×` multiplier), `modal deploy` for one-off training jobs, or Modal Shared Endpoints / Model APIs (billed from request 1, excluded from Starter `$30` credits).
 - **Git Hygiene:** Check `git status` before every commit; NEVER commit `research/pdfs/`, `research/updates/*/pdfs/`, `research/manual_sources/`, `research/digest_parts/`, `.venv/`, datasets, checkpoints, or `.env`/secrets.

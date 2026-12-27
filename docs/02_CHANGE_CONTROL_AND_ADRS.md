@@ -1,7 +1,7 @@
 # 02 — Change Control Policy & Architecture Decision Records (ADRs)
 
 **Status:** ACTIVE — GOVERNING LAW OF THIS REPOSITORY (`v2.1 (Final Pre-Build Freeze, Dec 17 2026)`)  
-**ADR Index:** `ADR-001`–`ADR-010`, `ADR-012a`, & `ADR-014`–`ADR-022` (**LOCKED**) · `ADR-011`–`ADR-013` (**PRE-REGISTERED EXECUTION GATES**)
+**ADR Index:** `ADR-001`–`ADR-010`, `ADR-012a`, & `ADR-014`–`ADR-023` (**LOCKED**) · `ADR-011`–`ADR-013` (**PRE-REGISTERED EXECUTION GATES**)
 
 ---
 
@@ -166,12 +166,24 @@ Monthly literature sweeps (`research/prompts/01_MONTHLY_DELTA_RESEARCH.md` → `
 
 ### ADR-022 — Deferred `M18` Quality-First `15%` 2nd Teacher Gate (Amends `ADR-014`)
 - **Status:** LOCKED (Selection executed at `M18`)
-- **Decision:** Keep **`DeepSeek-V4.1-Flash-1214`** (`MIT`, native hybrid `FP8+FP4`, off-peak `$0.15/$0.60`, `$0.003` cached) as the `85%` primary coding/terminal workhorse. Defer selection of the `15%` failover/diversity 2nd teacher strictly to `M18`, choosing whichever verified open-weight partner maximizes real Stage 2 quality live at `M18` from the audited shortlist:
-  1. **`Muse-Glimmer-1.5-30B`** (`meta-models/Muse-Glimmer-1.5-30B`, **pure `Apache-2.0`**, synthetic data explicitly approved, `DeepSWE v1.1: 74.1`, `FrontierCode-AA 2.0: 26.2%`, `3×` more concise `66.2K` tok/task);
-  2. **`Mistral 5 Flash`** (`mistralai/NemoChonk-Flash-422B-A24B-Preview`, `AA v5.0.2: 40.4`, `Coding Agent v2.1: 43.1`, `AA Cyber v1: 65.0` [`+8.2` pts vs DeepSeek] — **legal note:** verbatim §1(e)+§3(b) viral clause requires distilled Stage 2 weights to ship under `Mistral 5 Ecosystem License` [`<$1B`/non-MaaS], while Stage 1 stays pure `Apache-2.0`);
-  3. **`MiniMax-M4`** (`AA 47`, pending open weights & license) or **`Kimi K3.1 Pro`** (`AA 47`, `TB 4.1: 68.2%`, custom license check).
-- **Concrete Evidence:** Live Dec 17–20, 2026 primary HF cards (`meta-models/Muse-Glimmer-1.5-30B`, `mistralai/NemoChonk-Flash-422B-A24B-Preview` verbatim `LICENSE`), `dev.meta.ai/docs/muse-glimmer`, & AA v5.0.2/v5.1 standings.
+- **Decision:** Keep **`DeepSeek-V4.1-Flash-1214`** (`MIT`, `85%`, native hybrid `FP8+FP4`, off-peak `$0.15/$0.60`, `$0.003` cached, `TB 4.1: 61.1`, `DeepSWE: 77.2`) as the primary coding/terminal workhorse. Defer selection of the `15%` failover/diversity 2nd teacher strictly to `M18`, choosing whichever verified open-weight partner maximizes real Stage 2 quality live at `M18` from the audited shortlist:
+  1. **`inclusionAI/Ling-3.3-flash`** (**pure `MIT`**, `560B/25B` MoE, native `FP8`, `TB 4.1: 61.1` exact tie, `SkillsBench: 78.2`, `Toolathlon: 77.2`, `DeepSWE v1.1: 74.3`, `AA-Omniscience` hallucination **`20.8%`** — **#1 pure-OSI 2nd teacher!** Note: no `LICENSE` file in HF repo; MIT declared in front-matter);
+  2. **`meta-models/Muse-Glimmer-1.5-30B`** (**pure `Apache-2.0`**, synthetic data explicitly approved, `DeepSWE v1.1: 74.1`, `FrontierCode-AA 2.0: 26.2%`, `3×` more concise `66.2K` tok/task — concise Apache-2.0 backup);
+  3. **Conditional `Mistral 5 Flash`** (`mistralai/NemoChonk-Flash-422B-A24B-Preview`, `AA v5.0.2: 40.4`, `Coding Agent v2.1: 43.1`, `AA Cyber v1: 65.0` [`+8.2` pts vs DeepSeek] — **legal flag:** verbatim §1(e)+§3(b) viral clause requires distilled Stage 2 weights to ship under `Mistral 5 Ecosystem License` [`<$1B`/non-MaaS], while Stage 1 stays pure `Apache-2.0`);
+  4. **`MiniMax-M4` / `Kimi K3.2 Flash`** (pending open weights & license audit; note `Tencent Hy4.1-flash` is flagged with **`Tencent Hy License 1.0` §10 `>$50M` gross revenue / `>100M` MAU MaaS clause** requiring separate written license).
+- **Concrete Evidence:** Live Dec 17–26, 2026 primary HF cards & extracts (`research/updates/2026-12-dory2/ling_hy_kimi_extract.md`, `meta-models/Muse-Glimmer-1.5-30B`, `mistralai/NemoChonk-Flash-422B-A24B-Preview` verbatim `LICENSE`), `dev.meta.ai/docs/muse-glimmer`, & AA v5.0.2/v5.1.1 standings.
 - **Files Updated:** `docs/02`, `docs/06`, `docs/08`.
+
+### ADR-023 — Stage 2 `M18`–`M20` Frontier Quality Hardening (Amends `ADR-009` & `ADR-015`)
+- **Status:** LOCKED
+- **Date:** 2026-12-27
+- **Decision:** Harden Stage 2 `M18`–`M20` data & RL pipelines with four empirically validated mechanisms (Stage 1 `docs/04`–`05` untouched):
+  1. **Google `Pass@K → Pass@1` (`K=2–4`) Verified Retry Amplification (`M18` Stage 1):** On hard failed tasks in `M18`, allow `K=2–4` independent teacher attempts verified by the isolated `bwrap`/`nsjail` hidden-test sandbox so the student compresses search into `Pass@1`.
+  2. **`Kimi K3.2` Scope-Overreach `git diff` File-Boundary Filter & `≤150`-tok Trivial-CLI Cap (`M18` Stage 3):** Reject trajectories whose `git diff` modifies files outside the task's declared scope boundaries (`Trap #9`), and cap trivial one-sentence/single-command CLI replies at **`≤150` assistant tokens** to prevent Kimi-style essay over-explaining.
+  3. **`Dory 2.0` RL Stability & Difficulty Sampling (`M19`–`M20`):** Adopt (a) **`>2×` sequence-average importance-ratio probability drift masking**, (b) **8-rollout `(0,1)` pre-filter** (keep only prompts whose 8-rollout mean reward is strictly in `(0, 1)` during pre-RL pool curation), and (c) **`ρ_j = 0.3·q_j + 0.7·u_j`** difficulty-aware prompt sampling (`q_j` = quantile of pre-RL mean reward, `u_j ~ Uniform(0,1)`).
+  4. **Optional Reference Comparator (`M16`/`M21`):** Permit **`NVIDIA Dory 2.0-4B`** (`OpenMDW-1.1`, `k=2/4`) strictly as an optional evaluation reference comparator alongside unmodified `openbmb/MiniCPM5-2B` (check `llama.cpp PR #32766` merge status at `M21`).
+- **Concrete Evidence:** `research/updates/2026-12-dory2/dory2_extract.md` §§4.3, 6–7 & `ling_hy_kimi_extract.md` §3 ("Known limitations": over-explaining, scope overreach).
+- **Files Updated:** `docs/02`, `docs/06`, `docs/07`, `docs/08`.
 
 ### ADR-010 — Stage 1 Optimizer & Learning-Rate Lock (Tuned `AdamW` vs. Split-`Muon + Polar5` vs. `NorMuon + NS5`)
 - **Status:** LOCKED

@@ -52,13 +52,14 @@ Every published model result in this repository MUST report all **4 measured axe
 | File | Category | Scope |
 | :--- | :--- | :--- |
 | [`docs/01_PROJECT_CHARTER.md`](docs/01_PROJECT_CHARTER.md) | Governance | Mission, scope/non-goals, verified `$3.84/hr` all-in budget ledger, risk register, Apache-2.0 legal policy |
-| [`docs/02_CHANGE_CONTROL_AND_ADRS.md`](docs/02_CHANGE_CONTROL_AND_ADRS.md) | Governance | Concrete-Evidence Change Law, Freeze-Active-Stage Law, locked `ADR-001`–`ADR-022` |
+| [`docs/02_CHANGE_CONTROL_AND_ADRS.md`](docs/02_CHANGE_CONTROL_AND_ADRS.md) | Governance | Concrete-Evidence Change Law, Freeze-Active-Stage Law, locked `ADR-001`–`ADR-023` |
 | [`docs/03_RESEARCH_TRACEABILITY.md`](docs/03_RESEARCH_TRACEABILITY.md) | Research | Complete traceability to all 60 audited primary studies (`[P01]`–`[P39]`, `[B01]`–`[B17]`, `[U01]`–`[U06]`) |
 | [`docs/04_STAGE1_ARCHITECTURE_SPEC.md`](docs/04_STAGE1_ARCHITECTURE_SPEC.md) | Stage 1 Spec | Exact math, tensor shapes, BPE regex, `LPT ω=128` FA4, `Engram` Pinned UVA + `GateRQ`, `Muon+Polar5`, `WSD`, Tail-EMA |
 | [`docs/05_EXPERIMENTS_EVAL_AND_HARDWARE.md`](docs/05_EXPERIMENTS_EVAL_AND_HARDWARE.md) | Stage 1 Eval | `sm_75` hardware & `D:\`-safe WSL2 policy, 11-pilot & 5-arm protocol, pinned `B16` eval, `[P38]` quant audit |
 | [`docs/06_STAGE2_DATA_SKILLS_AND_FUNNEL.md`](docs/06_STAGE2_DATA_SKILLS_AND_FUNNEL.md) | Stage 2 Data | Verified Dec 17 teacher matrix (`DeepSeek-1214` hybrid `FP8+FP4`), Dynamic 3-Layer Skill Kit, 5-Stage Funnel, 8 Trap Defenses |
 | [`docs/07_STAGE2_RL_QUANT_AND_SERVING.md`](docs/07_STAGE2_RL_QUANT_AND_SERVING.md) | Stage 2 RL/Serve | Base `MiniCPM5-2B-SFT`, Brief SFT + TIR + `SDPO/Dr.GRPO/FairCast/GatedALP`, Abstention, `llama.cpp` `--min-p 0.0` 4 GB serving |
 | [`docs/08_ROADMAP_AND_AGENT_RULES.md`](docs/08_ROADMAP_AND_AGENT_RULES.md) | Execution | 23 Sequenced Milestones (`M00`–`M22`), Honest Blind-Spot Register, Learn-Before-Build, & strict `AGENTS.md` |
+| [`docs/09_V1_5_AND_FUTURE_BACKLOG.md`](docs/09_V1_5_AND_FUTURE_BACKLOG.md) | Post-`v1.0` | Candidate `v1.5` upgrades, frontier-lab principles, & `M15` validations *(read ONLY when planning post-`v1.0` `v1.5` upgrades!)* |
 | [`research/100_COMPLETE_TECHNICAL_COMPENDIUM.md`](research/100_COMPLETE_TECHNICAL_COMPENDIUM.md) | Primary Base | Zero-loss audited compendium of all 54 foundational dossiers (Dec 13, 2026) |
 | [`research/updates/2026-12-hotfix/DELTA_COMPENDIUM_2026-12-hotfix.md`](research/updates/2026-12-hotfix/DELTA_COMPENDIUM_2026-12-hotfix.md) | Primary Base | Zero-loss audited hotfix compendium (`U01`–`U06`, Dec 14, 2026) |
 
