@@ -45,6 +45,13 @@ _ABSTAIN_PATTERNS: tuple[re.Pattern[str], ...] = (
 )
 
 
+_TRAILING_EOG_RE = re.compile(r"(?:</s>|<\|endoftext\|>|<\|im_end\|>|<\|eot\|>)+\s*$")
+
+
+def _strip_trailing_eog(text: str) -> str:
+    return _TRAILING_EOG_RE.sub("", text)
+
+
 def _find_free_port() -> int:
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
         s.bind(("127.0.0.1", 0))
@@ -170,6 +177,7 @@ class LlamaServerSession:
             self.config.cache_type_v,
             "--min-p",
             str(self.config.min_p),
+            "--special",
             "--host",
             "127.0.0.1",
             "--port",
@@ -235,6 +243,7 @@ class LlamaServerSession:
             "n_predict": int(max_tokens if max_tokens is not None else self.config.max_tokens),
             "temperature": float(self.config.temperature),
             "min_p": float(self.config.min_p),
+            "special": True,
             "stop": ["<|eot|>", "<|user|>", "<|system|>"],
             "cache_prompt": True,
         }
@@ -250,7 +259,7 @@ class LlamaServerSession:
         )
         with urllib.request.urlopen(req, timeout=self.config.request_timeout_s) as resp:  # noqa: S310
             data = json.loads(resp.read().decode("utf-8"))
-        return str(data.get("content", ""))
+        return _strip_trailing_eog(str(data.get("content", "")))
 
 
 def grade_task_isolated(

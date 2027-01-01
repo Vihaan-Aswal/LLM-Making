@@ -37,6 +37,7 @@ _TOOL_CALL_RE = re.compile(
     rf"{re.escape(TOOL_CALL_OPEN)}(.*?){re.escape(TOOL_CALL_CLOSE)}",
     re.DOTALL,
 )
+_MALFORMED_XML_TOOL_RE = re.compile(r"</?(?:real_name|tool_call)>")
 _SKILL_NAME_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,40}$")
 _MAX_READ_LINES = 200
 _MAX_SEARCH_HITS = 30
@@ -69,7 +70,13 @@ def build_tool_gbnf() -> str:
         [
             "root ::= assistant-text (tool-call ws)?",
             "",
-            'assistant-text ::= ([^<] | "<" [^|] | "<|" [^t] | "<|t" [^o])*',
+            'assistant-text ::= ([^<{] | lt-safe | brace-safe)*',
+            'lt-safe ::= "<" ([^|rt/] | "|" [^t/] | "r" ([^e] | "e" [^a] | "ea" [^l] | "eal" [^_]) '
+            '| "t" ([^o] | "o" [^o] | "oo" [^l] | "ool" [^_]) '
+            '| "/" ([^tr] | "t" ([^o] | "o" [^o] | "oo" [^l] | "ool" [^_]) '
+            '| "r" ([^e] | "e" [^a] | "ea" [^l] | "eal" [^_])))',
+            'brace-safe ::= "{" ([^" \\t\\n\\r] | [ \\t\\n\\r]+ [^"] '
+            '| [ \\t\\n\\r]* "\\"" ([^n] | "n" [^a] | "na" [^m] | "nam" [^e] | "name" [^"]))',
             'tool-call ::= "<|tool_call|>" ws call-body ws "<|/tool_call|>"',
             "call-body ::= call-bash | call-read | call-edit | call-search | call-skill",
             "",
@@ -161,6 +168,7 @@ def _validate_tool_payload(obj: Any) -> tuple[str | None, dict[str, Any] | None,
 def parse_tool_calls(text: str) -> ToolParseResult:
     """Parse and strictly validate <|tool_call|>{...}<|/tool_call|> blocks."""
     had_open = TOOL_CALL_OPEN in text
+    had_close = TOOL_CALL_CLOSE in text
     matches = list(_TOOL_CALL_RE.finditer(text))
     if not matches:
         if had_open:
@@ -170,6 +178,23 @@ def parse_tool_calls(text: str) -> ToolParseResult:
                 had_tag=True,
                 valid_schema=False,
                 error="Unclosed <|tool_call|> tag.",
+            )
+        if had_close:
+            return ToolParseResult(
+                text_before=text.split(TOOL_CALL_CLOSE, 1)[0].strip(),
+                calls=(),
+                had_tag=True,
+                valid_schema=False,
+                error="Orphaned <|/tool_call|> tag without <|tool_call|> opener.",
+            )
+        xml_match = _MALFORMED_XML_TOOL_RE.search(text)
+        if xml_match is not None:
+            return ToolParseResult(
+                text_before=text[: xml_match.start()].strip(),
+                calls=(),
+                had_tag=True,
+                valid_schema=False,
+                error="Malformed XML tool tag detected.",
             )
         return ToolParseResult(
             text_before=text.strip(),

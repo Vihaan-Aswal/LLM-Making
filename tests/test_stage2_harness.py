@@ -32,6 +32,8 @@ def test_gbnf_grammar_matches_artifact_and_covers_all_tools() -> None:
         assert f'\\"{name}\\"' in gbnf
     assert "<|tool_call|>" in gbnf
     assert "<|/tool_call|>" in gbnf
+    assert "lt-safe" in gbnf
+    assert "brace-safe" in gbnf
 
 
 @pytest.mark.cpu
@@ -72,6 +74,33 @@ def test_parse_tool_calls_valid_and_invalid_schemas() -> None:
     for bad in bad_cases:
         r = parse_tool_calls(bad)
         assert r.had_tag and not r.valid_schema, f"Expected invalid: {bad}"
+
+
+@pytest.mark.cpu
+def test_parse_tool_calls_rejects_orphaned_close_and_xml_leakage() -> None:
+    # Valid prose-only abstention and <think> reasoning block remain permitted.
+    think_abs = parse_tool_calls(
+        "<think>I do not have the log file.</think>Cannot determine without logs."
+    )
+    assert not think_abs.had_tag and think_abs.valid_schema and think_abs.calls == ()
+
+    # Orphaned close tag without opener (pre-fix special-token drop symptom).
+    orphaned = parse_tool_calls(
+        'Found it.\n{"name":"read_file","args":{"path":"bag.py","start_line":1,"end_line":10}}'
+        "<|/tool_call|>"
+    )
+    assert orphaned.had_tag and not orphaned.valid_schema
+    assert "Orphaned <|/tool_call|>" in (orphaned.error or "")
+
+    # Malformed XML tool-tag leakage.
+    for xml_bad in (
+        "Let me view it.\n<real_name>read_file</real_name>",
+        "Let me view it.\n</real_name>",
+        '<tool_call>{"name":"bash","args":{"cmd":"ls"}}</tool_call>',
+    ):
+        res = parse_tool_calls(xml_bad)
+        assert res.had_tag and not res.valid_schema, f"Expected rejected: {xml_bad}"
+        assert "Malformed XML tool tag" in (res.error or "")
 
 
 @pytest.mark.cpu

@@ -1,6 +1,8 @@
 root ::= assistant-text (tool-call ws)?
 
-assistant-text ::= ([^<] | "<" [^|] | "<|" [^t] | "<|t" [^o])*
+assistant-text ::= ([^<{] | lt-safe | brace-safe)*
+lt-safe ::= "<" ([^|rt/] | "|" [^t/] | "r" ([^e] | "e" [^a] | "ea" [^l] | "eal" [^_]) | "t" ([^o] | "o" [^o] | "oo" [^l] | "ool" [^_]) | "/" ([^tr] | "t" ([^o] | "o" [^o] | "oo" [^l] | "ool" [^_]) | "r" ([^e] | "e" [^a] | "ea" [^l] | "eal" [^_])))
+brace-safe ::= "{" ([^" \t\n\r] | [ \t\n\r]+ [^"] | [ \t\n\r]* "\"" ([^n] | "n" [^a] | "na" [^m] | "nam" [^e] | "name" [^"]))
 tool-call ::= "<|tool_call|>" ws call-body ws "<|/tool_call|>"
 call-body ::= call-bash | call-read | call-edit | call-search | call-skill
 

@@ -91,6 +91,7 @@ def main() -> None:
             "cache_type_k": "q8_0",
             "cache_type_v": "q8_0",
             "n_gpu_layers": 99,
+            "special_tokens": True,
             "use_grammar": True,
             "backend": "llama-server b13678 CUDA sm_75",
         },
