@@ -1,0 +1,26 @@
+{
+  "run_tag": "s1_arm3_dense_engram",
+  "gpu": "H100",
+  "resumed_from_step": null,
+  "peak_vram_gb": 35.24,
+  "raw_val_loss": 2.744004,
+  "raw_val_bpb": 0.923139,
+  "ema_val_loss": 2.743736,
+  "ema_val_bpb": 0.923048,
+  "summary": {
+    "step": 9537,
+    "tokens_seen": 2500067328,
+    "steps_completed": 9537,
+    "last_loss": 2.612093448638916,
+    "max_grad_norm": 8.200337,
+    "spike_steps": 0,
+    "last_val_loss": 2.7440041884297015,
+    "last_val_bpb": 0.9231385575686866,
+    "last_val_step": 9537,
+    "elapsed_s": 6564.438,
+    "config_sha": "40e7399203d28684f00b1d0038e5a9ff7275d162f8e6ee4fa57434ca79e0102c",
+    "stopped_early": false
+  },
+  "jsonl_line_count": 9537,
+  "est_usd": 8.64283
+}

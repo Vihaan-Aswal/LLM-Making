@@ -1,0 +1,165 @@
+{
+  "device": "NVIDIA GeForce GTX 1650 Ti",
+  "int4_range": "[-7, 7] symmetric g128 (fp16 scales)",
+  "group_size": 128,
+  "damp_perc": 0.01,
+  "calib_source": "EleutherAI/lambada_openai (test, disjoint 32x512 calib + 32x512 eval)",
+  "eval_utf8_bytes": 61420,
+  "gemv_m1_bench": {
+    "mlp_down_768x2048": {
+      "fp32_us": 102.34,
+      "triton_w4_us": 167.46,
+      "speedup_vs_fp32": 0.611,
+      "fp32_bytes": 6291456,
+      "w4_bytes": 811008,
+      "weight_compression": 7.758
+    },
+    "mlp_gate_2048x768": {
+      "fp32_us": 186.11,
+      "triton_w4_us": 158.59,
+      "speedup_vs_fp32": 1.174,
+      "fp32_bytes": 6291456,
+      "w4_bytes": 811008,
+      "weight_compression": 7.758
+    }
+  },
+  "arms": {
+    "arm3_dense_engram": {
+      "model_preset": "arm3_dense_engram",
+      "checkpoint": "artifacts/checkpoints/arm3_ema_final.pt",
+      "weight_footprint": {
+        "total_gpu_params": 112492544.0,
+        "quant_params": 99876864.0,
+        "non_quant_gpu_params": 12615680.0,
+        "fp32_bytes": 449970176.0,
+        "fp32_mib": 429.125,
+        "bf16_bytes": 224985088.0,
+        "bf16_mib": 214.5625,
+        "w4_g128_bf16_nonq_bytes": 76730368.0,
+        "w4_g128_bf16_nonq_mib": 73.1758,
+        "w4_g128_fp32_nonq_bytes": 101961728.0,
+        "w4_g128_fp32_nonq_mib": 97.2383,
+        "compression_vs_fp32": 5.8643,
+        "compression_vs_bf16": 2.9322
+      },
+      "settling_audit": "N/A (dense, n_loops=1)",
+      "trajectory_gptq_note": "Identical to gptq_1step for dense models (n_loops=1)",
+      "quant_results": {
+        "fp32": {
+          "eval_ce": 3.744047,
+          "eval_bpb": 1.424164,
+          "delta_ce": 0.0,
+          "delta_bpb": 0.0,
+          "factual_mean_logprob": -2.17423,
+          "manipulation_mean_logprob": -8.66336,
+          "factual_vs_manipulation": {
+            "factual": {
+              "n_prompts": 100,
+              "mean_logprob": -2.17423,
+              "greedy_exact_match": 0.61
+            },
+            "manipulation_by_task": {
+              "string_reversal": {
+                "n_prompts": 100,
+                "mean_logprob": -17.08916,
+                "greedy_exact_match": 0.0
+              },
+              "mod_arith": {
+                "n_prompts": 100,
+                "mean_logprob": -4.32012,
+                "greedy_exact_match": 0.08
+              },
+              "bracket_match": {
+                "n_prompts": 100,
+                "mean_logprob": -4.58081,
+                "greedy_exact_match": 0.14
+              }
+            },
+            "manipulation_mean_logprob": -8.66336,
+            "manipulation_mean_exact_match": 0.07333
+          }
+        },
+        "rtn": {
+          "eval_ce": 3.818603,
+          "eval_bpb": 1.452524,
+          "delta_ce": 0.074556,
+          "delta_bpb": 0.02836,
+          "mean_recon_mse": 0.00017335,
+          "layers_quantized": 114,
+          "total_damp_bumps": 0,
+          "compression_vs_fp32": 7.758,
+          "factual_mean_logprob": -2.28786,
+          "delta_factual_lp": -0.11363,
+          "manipulation_mean_logprob": -9.1077,
+          "delta_manipulation_lp": -0.44434,
+          "factual_vs_manipulation": {
+            "factual": {
+              "n_prompts": 100,
+              "mean_logprob": -2.28786,
+              "greedy_exact_match": 0.61
+            },
+            "manipulation_by_task": {
+              "string_reversal": {
+                "n_prompts": 100,
+                "mean_logprob": -17.56193,
+                "greedy_exact_match": 0.0
+              },
+              "mod_arith": {
+                "n_prompts": 100,
+                "mean_logprob": -4.61056,
+                "greedy_exact_match": 0.08
+              },
+              "bracket_match": {
+                "n_prompts": 100,
+                "mean_logprob": -5.15062,
+                "greedy_exact_match": 0.21
+              }
+            },
+            "manipulation_mean_logprob": -9.1077,
+            "manipulation_mean_exact_match": 0.09667
+          }
+        },
+        "gptq_1step": {
+          "eval_ce": 3.754567,
+          "eval_bpb": 1.428166,
+          "delta_ce": 0.01052,
+          "delta_bpb": 0.004002,
+          "mean_recon_mse": 0.07365259,
+          "layers_quantized": 114,
+          "total_damp_bumps": 0,
+          "compression_vs_fp32": 7.758,
+          "factual_mean_logprob": -2.28595,
+          "delta_factual_lp": -0.11172,
+          "manipulation_mean_logprob": -8.61781,
+          "delta_manipulation_lp": 0.04555,
+          "factual_vs_manipulation": {
+            "factual": {
+              "n_prompts": 100,
+              "mean_logprob": -2.28595,
+              "greedy_exact_match": 0.57
+            },
+            "manipulation_by_task": {
+              "string_reversal": {
+                "n_prompts": 100,
+                "mean_logprob": -17.01246,
+                "greedy_exact_match": 0.0
+              },
+              "mod_arith": {
+                "n_prompts": 100,
+                "mean_logprob": -4.3222,
+                "greedy_exact_match": 0.08
+              },
+              "bracket_match": {
+                "n_prompts": 100,
+                "mean_logprob": -4.51876,
+                "greedy_exact_match": 0.14
+              }
+            },
+            "manipulation_mean_logprob": -8.61781,
+            "manipulation_mean_exact_match": 0.07333
+          }
+        }
+      }
+    }
+  }
+}

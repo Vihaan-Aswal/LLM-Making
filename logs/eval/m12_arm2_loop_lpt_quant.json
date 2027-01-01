@@ -1,0 +1,346 @@
+{
+  "device": "NVIDIA GeForce GTX 1650 Ti",
+  "int4_range": "[-7, 7] symmetric g128 (fp16 scales)",
+  "group_size": 128,
+  "damp_perc": 0.01,
+  "calib_source": "EleutherAI/lambada_openai (test, disjoint 32x512 calib + 32x512 eval)",
+  "eval_utf8_bytes": 61420,
+  "gemv_m1_bench": {
+    "mlp_down_768x2048": {
+      "fp32_us": 153.44,
+      "triton_w4_us": 258.05,
+      "speedup_vs_fp32": 0.595,
+      "fp32_bytes": 6291456,
+      "w4_bytes": 811008,
+      "weight_compression": 7.758
+    },
+    "mlp_gate_2048x768": {
+      "fp32_us": 114.14,
+      "triton_w4_us": 200.06,
+      "speedup_vs_fp32": 0.571,
+      "fp32_bytes": 6291456,
+      "w4_bytes": 811008,
+      "weight_compression": 7.758
+    }
+  },
+  "arms": {
+    "arm2_loop_lpt": {
+      "model_preset": "arm2_loop_p7a",
+      "checkpoint": "artifacts/checkpoints/arm2_ema_final.pt",
+      "weight_footprint": {
+        "total_gpu_params": 62142208.0,
+        "quant_params": 49545216.0,
+        "non_quant_gpu_params": 12596992.0,
+        "fp32_bytes": 248568832.0,
+        "fp32_mib": 237.0537,
+        "bf16_bytes": 124284416.0,
+        "bf16_mib": 118.5269,
+        "w4_g128_bf16_nonq_bytes": 50740736.0,
+        "w4_g128_bf16_nonq_mib": 48.3901,
+        "w4_g128_fp32_nonq_bytes": 75934720.0,
+        "w4_g128_fp32_nonq_mib": 72.417,
+        "compression_vs_fp32": 4.8988,
+        "compression_vs_bf16": 2.4494
+      },
+      "settling_audit": {
+        "fp32": {
+          "max_loops": 6,
+          "n_batches": 4,
+          "final_norm": [
+            133.1639862060547,
+            159.04788208007812,
+            332.0709686279297,
+            527.2898712158203,
+            731.8335266113281,
+            942.0033569335938
+          ],
+          "delta_norm": [
+            134.01097869873047,
+            199.7098159790039,
+            212.05451583862305,
+            217.83691024780273,
+            222.46123886108398
+          ],
+          "rel_delta": [
+            1.0500191450119019,
+            1.2828057408332825,
+            0.6350264698266983,
+            0.40813538432121277,
+            0.3001566752791405
+          ],
+          "contraction_ratio": [
+            1.490249664006788,
+            1.061813185291388,
+            1.0272684332437427,
+            1.0212283979240286
+          ],
+          "max_contraction_ratio": 1.490249664006788,
+          "all_finite": true,
+          "diverged": false
+        },
+        "rtn": {
+          "max_loops": 6,
+          "n_batches": 4,
+          "final_norm": [
+            133.43205642700195,
+            151.00473022460938,
+            320.9019546508789,
+            515.3317565917969,
+            717.7222442626953,
+            927.9761047363281
+          ],
+          "delta_norm": [
+            128.00998306274414,
+            198.44483947753906,
+            211.82366561889648,
+            216.1719512939453,
+            222.57107162475586
+          ],
+          "rel_delta": [
+            0.9795197397470474,
+            1.3527837097644806,
+            0.6575359404087067,
+            0.41530469059944153,
+            0.3062547966837883
+          ],
+          "contraction_ratio": [
+            1.55022940187619,
+            1.0674183625867062,
+            1.0205278558575794,
+            1.0296019918056305
+          ],
+          "max_contraction_ratio": 1.55022940187619,
+          "all_finite": true,
+          "diverged": true
+        },
+        "gptq_1step": {
+          "max_loops": 6,
+          "n_batches": 4,
+          "final_norm": [
+            133.38903045654297,
+            159.08137893676758,
+            328.01715087890625,
+            520.1005859375,
+            722.7165832519531,
+            930.9596099853516
+          ],
+          "delta_norm": [
+            134.33220672607422,
+            196.83862686157227,
+            209.89450454711914,
+            216.93511199951172,
+            221.56685256958008
+          ],
+          "rel_delta": [
+            1.0451087057590485,
+            1.2648447751998901,
+            0.6355824023485184,
+            0.4118691235780716,
+            0.3025917038321495
+          ],
+          "contraction_ratio": [
+            1.4653122408906678,
+            1.0663278234242535,
+            1.0335435530700712,
+            1.0213508109746605
+          ],
+          "max_contraction_ratio": 1.4653122408906678,
+          "all_finite": true,
+          "diverged": false
+        },
+        "trajectory_gptq": {
+          "max_loops": 6,
+          "n_batches": 4,
+          "final_norm": [
+            132.74316024780273,
+            158.72633361816406,
+            331.08387756347656,
+            525.6346130371094,
+            729.6694030761719,
+            939.5896301269531
+          ],
+          "delta_norm": [
+            133.3538055419922,
+            199.44529724121094,
+            211.75518417358398,
+            217.59102249145508,
+            222.47552871704102
+          ],
+          "rel_delta": [
+            1.0448399782180786,
+            1.2818484902381897,
+            0.6366225033998489,
+            0.4094112366437912,
+            0.3013421595096588
+          ],
+          "contraction_ratio": [
+            1.4956100909951684,
+            1.0617206176462781,
+            1.027559364558873,
+            1.0224481054854997
+          ],
+          "max_contraction_ratio": 1.4956100909951684,
+          "all_finite": true,
+          "diverged": false
+        }
+      },
+      "trajectory_gptq_note": "Full trajectory_gptq (H_deploy = sum_t H_t) audited",
+      "quant_results": {
+        "fp32": {
+          "eval_ce": 3.838479,
+          "eval_bpb": 1.460085,
+          "delta_ce": 0.0,
+          "delta_bpb": 0.0,
+          "factual_mean_logprob": -3.27457,
+          "manipulation_mean_logprob": -9.50209,
+          "factual_vs_manipulation": {
+            "factual": {
+              "n_prompts": 100,
+              "mean_logprob": -3.27457,
+              "greedy_exact_match": 0.38
+            },
+            "manipulation_by_task": {
+              "string_reversal": {
+                "n_prompts": 100,
+                "mean_logprob": -19.33938,
+                "greedy_exact_match": 0.0
+              },
+              "mod_arith": {
+                "n_prompts": 100,
+                "mean_logprob": -4.30281,
+                "greedy_exact_match": 0.06
+              },
+              "bracket_match": {
+                "n_prompts": 100,
+                "mean_logprob": -4.86407,
+                "greedy_exact_match": 0.03
+              }
+            },
+            "manipulation_mean_logprob": -9.50209,
+            "manipulation_mean_exact_match": 0.03
+          }
+        },
+        "rtn": {
+          "eval_ce": 3.957455,
+          "eval_bpb": 1.505341,
+          "delta_ce": 0.118975,
+          "delta_bpb": 0.045256,
+          "mean_recon_mse": 0.00015443,
+          "layers_quantized": 56,
+          "total_damp_bumps": 0,
+          "compression_vs_fp32": 7.758,
+          "factual_mean_logprob": -3.92422,
+          "delta_factual_lp": -0.64965,
+          "manipulation_mean_logprob": -10.11319,
+          "delta_manipulation_lp": -0.6111,
+          "factual_vs_manipulation": {
+            "factual": {
+              "n_prompts": 100,
+              "mean_logprob": -3.92422,
+              "greedy_exact_match": 0.35
+            },
+            "manipulation_by_task": {
+              "string_reversal": {
+                "n_prompts": 100,
+                "mean_logprob": -20.53054,
+                "greedy_exact_match": 0.0
+              },
+              "mod_arith": {
+                "n_prompts": 100,
+                "mean_logprob": -4.69052,
+                "greedy_exact_match": 0.06
+              },
+              "bracket_match": {
+                "n_prompts": 100,
+                "mean_logprob": -5.11852,
+                "greedy_exact_match": 0.02
+              }
+            },
+            "manipulation_mean_logprob": -10.11319,
+            "manipulation_mean_exact_match": 0.02667
+          }
+        },
+        "gptq_1step": {
+          "eval_ce": 3.892656,
+          "eval_bpb": 1.480693,
+          "delta_ce": 0.054177,
+          "delta_bpb": 0.020608,
+          "mean_recon_mse": 0.05000219,
+          "layers_quantized": 56,
+          "total_damp_bumps": 0,
+          "compression_vs_fp32": 7.758,
+          "factual_mean_logprob": -3.77365,
+          "delta_factual_lp": -0.49908,
+          "manipulation_mean_logprob": -9.6835,
+          "delta_manipulation_lp": -0.18141,
+          "factual_vs_manipulation": {
+            "factual": {
+              "n_prompts": 100,
+              "mean_logprob": -3.77365,
+              "greedy_exact_match": 0.35
+            },
+            "manipulation_by_task": {
+              "string_reversal": {
+                "n_prompts": 100,
+                "mean_logprob": -19.8562,
+                "greedy_exact_match": 0.0
+              },
+              "mod_arith": {
+                "n_prompts": 100,
+                "mean_logprob": -4.36235,
+                "greedy_exact_match": 0.06
+              },
+              "bracket_match": {
+                "n_prompts": 100,
+                "mean_logprob": -4.83194,
+                "greedy_exact_match": 0.1
+              }
+            },
+            "manipulation_mean_logprob": -9.6835,
+            "manipulation_mean_exact_match": 0.05333
+          }
+        },
+        "trajectory_gptq": {
+          "eval_ce": 3.868439,
+          "eval_bpb": 1.471481,
+          "delta_ce": 0.02996,
+          "delta_bpb": 0.011396,
+          "mean_recon_mse": 0.05994698,
+          "layers_quantized": 56,
+          "total_damp_bumps": 0,
+          "compression_vs_fp32": 7.758,
+          "factual_mean_logprob": -3.44899,
+          "delta_factual_lp": -0.17442,
+          "manipulation_mean_logprob": -9.53655,
+          "delta_manipulation_lp": -0.03446,
+          "factual_vs_manipulation": {
+            "factual": {
+              "n_prompts": 100,
+              "mean_logprob": -3.44899,
+              "greedy_exact_match": 0.36
+            },
+            "manipulation_by_task": {
+              "string_reversal": {
+                "n_prompts": 100,
+                "mean_logprob": -19.29185,
+                "greedy_exact_match": 0.0
+              },
+              "mod_arith": {
+                "n_prompts": 100,
+                "mean_logprob": -4.39386,
+                "greedy_exact_match": 0.09
+              },
+              "bracket_match": {
+                "n_prompts": 100,
+                "mean_logprob": -4.92394,
+                "greedy_exact_match": 0.05
+              }
+            },
+            "manipulation_mean_logprob": -9.53655,
+            "manipulation_mean_exact_match": 0.04667
+          }
+        }
+      }
+    }
+  }
+}

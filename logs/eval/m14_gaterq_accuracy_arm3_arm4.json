@@ -1,0 +1,252 @@
+{
+  "device": "NVIDIA GeForce GTX 1650 Ti",
+  "precision": "fp32",
+  "bpb_eval_split": "EleutherAI/lambada_openai (test, disjoint 32x512 eval split, 61,420 bytes)",
+  "popqa_cache": "artifacts/eval_cache/popqa_1000.jsonl",
+  "arms": {
+    "arm3_dense_engram": {
+      "model_preset": "arm3_dense_engram",
+      "checkpoint": "artifacts/checkpoints/arm3_ema_final.pt",
+      "modes": {
+        "fp16": {
+          "table_vram_mib": 0.0,
+          "host_ram_mib": 256.09,
+          "eval_ce": 3.744047,
+          "eval_bpb": 1.424165,
+          "delta_bpb_vs_fp16": 0.0,
+          "popqa": {
+            "high_freq": {
+              "n_prompts": 500,
+              "mean_logprob": -13.54301,
+              "greedy_exact_match": 0.0
+            },
+            "long_tail": {
+              "n_prompts": 500,
+              "mean_logprob": -15.25188,
+              "greedy_exact_match": 0.0
+            },
+            "overall": {
+              "n_prompts": 1000,
+              "mean_logprob": -14.39745,
+              "greedy_exact_match": 0.0
+            }
+          },
+          "delta_popqa_lp_vs_fp16": {
+            "high_freq": 0.0,
+            "long_tail": 0.0,
+            "overall": 0.0
+          }
+        },
+        "int8": {
+          "table_vram_mib": 0.0,
+          "host_ram_mib": 136.05,
+          "eval_ce": 3.744038,
+          "eval_bpb": 1.424161,
+          "delta_bpb_vs_fp16": -4e-06,
+          "popqa": {
+            "high_freq": {
+              "n_prompts": 500,
+              "mean_logprob": -13.54253,
+              "greedy_exact_match": 0.0
+            },
+            "long_tail": {
+              "n_prompts": 500,
+              "mean_logprob": -15.2525,
+              "greedy_exact_match": 0.0
+            },
+            "overall": {
+              "n_prompts": 1000,
+              "mean_logprob": -14.39752,
+              "greedy_exact_match": 0.0
+            }
+          },
+          "delta_popqa_lp_vs_fp16": {
+            "high_freq": 0.00048,
+            "long_tail": -0.00062,
+            "overall": -7e-05
+          }
+        },
+        "gaterq_1bit": {
+          "table_vram_mib": 24.01,
+          "host_ram_mib": 136.05,
+          "eval_ce": 3.767356,
+          "eval_bpb": 1.433031,
+          "delta_bpb_vs_fp16": 0.008866,
+          "popqa": {
+            "high_freq": {
+              "n_prompts": 500,
+              "mean_logprob": -14.14928,
+              "greedy_exact_match": 0.0
+            },
+            "long_tail": {
+              "n_prompts": 500,
+              "mean_logprob": -15.40266,
+              "greedy_exact_match": 0.0
+            },
+            "overall": {
+              "n_prompts": 1000,
+              "mean_logprob": -14.77597,
+              "greedy_exact_match": 0.0
+            }
+          },
+          "delta_popqa_lp_vs_fp16": {
+            "high_freq": -0.60627,
+            "long_tail": -0.15078,
+            "overall": -0.37852
+          }
+        },
+        "gaterq_refined": {
+          "table_vram_mib": 24.01,
+          "host_ram_mib": 136.05,
+          "eval_ce": 3.744057,
+          "eval_bpb": 1.424168,
+          "delta_bpb_vs_fp16": 4e-06,
+          "popqa": {
+            "high_freq": {
+              "n_prompts": 500,
+              "mean_logprob": -13.54214,
+              "greedy_exact_match": 0.0
+            },
+            "long_tail": {
+              "n_prompts": 500,
+              "mean_logprob": -15.25174,
+              "greedy_exact_match": 0.0
+            },
+            "overall": {
+              "n_prompts": 1000,
+              "mean_logprob": -14.39694,
+              "greedy_exact_match": 0.0
+            }
+          },
+          "delta_popqa_lp_vs_fp16": {
+            "high_freq": 0.00087,
+            "long_tail": 0.00014,
+            "overall": 0.00051
+          }
+        }
+      }
+    },
+    "arm4_hero_dualspine": {
+      "model_preset": "arm4_hero_p7a",
+      "checkpoint": "artifacts/checkpoints/arm4_ema_final.pt",
+      "modes": {
+        "fp16": {
+          "table_vram_mib": 0.0,
+          "host_ram_mib": 256.09,
+          "eval_ce": 3.794571,
+          "eval_bpb": 1.443383,
+          "delta_bpb_vs_fp16": 0.0,
+          "popqa": {
+            "high_freq": {
+              "n_prompts": 500,
+              "mean_logprob": -13.51451,
+              "greedy_exact_match": 0.0
+            },
+            "long_tail": {
+              "n_prompts": 500,
+              "mean_logprob": -15.73746,
+              "greedy_exact_match": 0.002
+            },
+            "overall": {
+              "n_prompts": 1000,
+              "mean_logprob": -14.62598,
+              "greedy_exact_match": 0.001
+            }
+          },
+          "delta_popqa_lp_vs_fp16": {
+            "high_freq": 0.0,
+            "long_tail": 0.0,
+            "overall": 0.0
+          }
+        },
+        "int8": {
+          "table_vram_mib": 0.0,
+          "host_ram_mib": 136.05,
+          "eval_ce": 3.794553,
+          "eval_bpb": 1.443376,
+          "delta_bpb_vs_fp16": -7e-06,
+          "popqa": {
+            "high_freq": {
+              "n_prompts": 500,
+              "mean_logprob": -13.51468,
+              "greedy_exact_match": 0.0
+            },
+            "long_tail": {
+              "n_prompts": 500,
+              "mean_logprob": -15.73893,
+              "greedy_exact_match": 0.002
+            },
+            "overall": {
+              "n_prompts": 1000,
+              "mean_logprob": -14.62681,
+              "greedy_exact_match": 0.001
+            }
+          },
+          "delta_popqa_lp_vs_fp16": {
+            "high_freq": -0.00017,
+            "long_tail": -0.00147,
+            "overall": -0.00083
+          }
+        },
+        "gaterq_1bit": {
+          "table_vram_mib": 24.01,
+          "host_ram_mib": 136.05,
+          "eval_ce": 3.824028,
+          "eval_bpb": 1.454588,
+          "delta_bpb_vs_fp16": 0.011205,
+          "popqa": {
+            "high_freq": {
+              "n_prompts": 500,
+              "mean_logprob": -14.24467,
+              "greedy_exact_match": 0.0
+            },
+            "long_tail": {
+              "n_prompts": 500,
+              "mean_logprob": -15.94297,
+              "greedy_exact_match": 0.002
+            },
+            "overall": {
+              "n_prompts": 1000,
+              "mean_logprob": -15.09382,
+              "greedy_exact_match": 0.001
+            }
+          },
+          "delta_popqa_lp_vs_fp16": {
+            "high_freq": -0.73016,
+            "long_tail": -0.20551,
+            "overall": -0.46784
+          }
+        },
+        "gaterq_refined": {
+          "table_vram_mib": 24.01,
+          "host_ram_mib": 136.05,
+          "eval_ce": 3.794565,
+          "eval_bpb": 1.443381,
+          "delta_bpb_vs_fp16": -2e-06,
+          "popqa": {
+            "high_freq": {
+              "n_prompts": 500,
+              "mean_logprob": -13.51503,
+              "greedy_exact_match": 0.0
+            },
+            "long_tail": {
+              "n_prompts": 500,
+              "mean_logprob": -15.73798,
+              "greedy_exact_match": 0.002
+            },
+            "overall": {
+              "n_prompts": 1000,
+              "mean_logprob": -14.6265,
+              "greedy_exact_match": 0.001
+            }
+          },
+          "delta_popqa_lp_vs_fp16": {
+            "high_freq": -0.00052,
+            "long_tail": -0.00052,
+            "overall": -0.00052
+          }
+        }
+      }
+    }
+  }
+}

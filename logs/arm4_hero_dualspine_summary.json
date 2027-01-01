@@ -1,0 +1,26 @@
+{
+  "run_tag": "s1_arm4_hero_dualspine",
+  "gpu": "H100",
+  "resumed_from_step": null,
+  "peak_vram_gb": 34.54,
+  "raw_val_loss": 2.806139,
+  "raw_val_bpb": 0.944042,
+  "ema_val_loss": 2.805773,
+  "ema_val_bpb": 0.943919,
+  "summary": {
+    "step": 9537,
+    "tokens_seen": 2500067328,
+    "steps_completed": 9537,
+    "last_loss": 2.683248519897461,
+    "max_grad_norm": 5.860969,
+    "spike_steps": 0,
+    "last_val_loss": 2.806139323513241,
+    "last_val_bpb": 0.9440420748509174,
+    "last_val_step": 9537,
+    "elapsed_s": 7050.099,
+    "config_sha": "6fec026bce656a9785590a78a74b94f16d1face6b5f0d7ef64b4952399b9a93c",
+    "stopped_early": false
+  },
+  "jsonl_line_count": 9537,
+  "est_usd": 9.27944
+}

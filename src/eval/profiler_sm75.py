@@ -463,9 +463,8 @@ def measure_batch1_throughput(
     s_copy = torch.cuda.Stream(device=dev) if overlap_stream else None
 
     tel_before = query_gpu_telemetry()
-    torch.cuda.reset_peak_memory_stats()
 
-    # 1 untimed warmup pass.
+    # 1 untimed warmup pass (absorbs cold Triton autotune / allocator buffers).
     _run_one_decode(
         model,
         prompt,
@@ -477,6 +476,9 @@ def measure_batch1_throughput(
         s_comp=s_comp,
         s_copy=s_copy,
     )
+    torch.cuda.synchronize()
+    torch.cuda.empty_cache()
+    torch.cuda.reset_peak_memory_stats()
 
     ttfts: list[float] = []
     decode_tps: list[float] = []

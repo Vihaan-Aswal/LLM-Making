@@ -70,20 +70,20 @@ Single source of truth for the complete **Stage 1 push-button launch sequence** 
 
 - [ ] **5. Month 2 Queue (`FULL_TIMEOUT_S=9000`, `max_job_usd=12.5`, `mb_2k=32 / mb_8k=8` frozen):**
   *(Corrected post-`78b90b0` run order: **`Arm 3` first**, then budget-gate **`Arm 4 Hero`** vs. **`Arm 2`** under Month 2 `$29` cap.)*
-  - [ ] **5a. `Arm 3` (`arm3_dense_engram`, est. `~$8.5–$9.1`):** `uv run modal run scripts/modal_train_s1.py --config configs/arm3_dense_engram.yaml --optimizer polar5 --adamw-lr 6e-4 --muon-lr 1.5e-3 --micro-batch-2k 32 --micro-batch-8k 8`
-  - [ ] **5b. Budget-Gate `Arm 4 Hero` (`arm4_hero_p7a`, est. `~$10.0–$11.0`)** vs. **`Arm 2` (`arm2_loop_p7a`, est. `~$9.6–$10.5`):**
-    - `uv run modal run scripts/modal_train_s1.py --config configs/arm4_hero_dualspine.yaml --optimizer polar5 --adamw-lr 6e-4 --muon-lr 1.5e-3 --micro-batch-2k 32 --micro-batch-8k 8`
-    - `uv run modal run scripts/modal_train_s1.py --config configs/arm2_loop_lpt.yaml --optimizer polar5 --adamw-lr 6e-4 --muon-lr 1.5e-3 --micro-batch-2k 32 --micro-batch-8k 8`
+  - [x] **5a. `Arm 3` (`arm3_dense_engram`, `Modal H100 Serverless`, `H100 80GB`):** `ap-b0oAIzvH6FIT4iPxiiOIB8` (`1h49m24s` / `6,564.4s`, `0` resumes, `0` spikes, `est_usd=$8.64283`, `$8.94` metered). **`ema_val_bpb=0.923048`** (`ema_val_loss=2.743736`, raw `0.923139` / `2.744004`), `peak_vram_gb=35.24 GB`, `max_grad_norm=8.200`, `P1 2K=421.5K`, `P2 8K=310.5K`, `P3 2K=379.4K`, `P3 8K=318.1K tok/s`. Saved: `artifacts/checkpoints/arm3_ema_final.pt` (`942M`), `logs/arm3_dense_engram_summary.json`, `logs/s1_arm3_dense_engram_metrics.jsonl`.
+  - [x] **5b. `Arm 4 Hero` (`arm4_hero_p7a`, `Modal H100 Serverless`, `H100 80GB`):** `ap-OTLbTz7ACPMWPfA2UXCQBp` (`1h57m30s` / `7,050.1s`, `0` resumes, `0` spikes, `est_usd=$9.27944`, combined `$18.30` metered). **`ema_val_bpb=0.943919`** (`ema_val_loss=2.805773`, raw `0.944042` / `2.806139`), `peak_vram_gb=34.54 GB`, `max_grad_norm=5.861`, `P1 2K=394.4K`, `P2 8K=275.6K`, `P3 2K=331.3K`, `P3 8K=281.6K tok/s`. Saved: `artifacts/checkpoints/arm4_ema_final.pt` (`753M`), `logs/arm4_hero_dualspine_summary.json`, `logs/s1_arm4_hero_dualspine_metrics.jsonl`.
+  - [x] **5c. `Arm 2` (`arm2_loop_p7a`, `Modal H100 Serverless` Jan 1, `H100 80GB`):** `ap-9stWRzG3x4mg8c8UyjwRp7` (`1h47m47s` / `6,467.5s`, `0` resumes, `0` spikes, `est_usd=$8.51212`, **`$8.89` metered**, **`$20.61` left under `$29.50` cap**). **`ema_val_bpb=0.965314`** (`ema_val_loss=2.869370`, raw `0.965806` / `2.870833`), `peak_vram_gb=31.35 GB`, `max_grad_norm=6.320`, `P1 2K=431.5K`, `P2 8K=297.1K`, `P3 2K=361.0K`, `P3 8K=303.7K tok/s`. Saved: `artifacts/checkpoints/arm2_ema_final.pt` (`238M`, `62,142,208` params, `has_nan=False`), `logs/arm2_loop_lpt_summary.json`, `logs/s1_arm2_loop_lpt_metrics.jsonl`. Remote `/runs/s1_arm*` cleaned (`/shards` kept until local `M12`–`M15` pass). **`5/5` Stage 1 cloud runs complete!**
 
 - [ ] **6. Post-Run Cloud Check:**
   - `uv run modal app list` *(confirm **`0` active apps**)*
   - `uv run modal volume ls tiny-llm-lab-data /inductor_cache`
 
-- [ ] **7. Local `$0` Post-Training Evaluation & Release (`M12`–`M15`):**
-  - `M12` (`Arm 0` vs `Arm 1` done; `Arm 2/4` pending Month 2): `logs/eval/m12_arm0_vs_arm1_quant.json` (`lambada_openai` `32×512` calib + disjoint `32×512` eval, `61,420 B`).
-  - `M13` (`Arm 0` vs `Arm 1` done; `Arm 2..4` pending Month 2): `logs/eval/m13_arm0_vs_arm1_eval.json` (`eval/pins.yaml`, `needle_n=200/len`, Factual-vs-Manipulation, 3 greedy completions).
-  - `M14` (`Arm 0` vs `Arm 1` done; `Arm 2..4` pending Month 2): `logs/eval/m14_arm0_vs_arm1_sm75.json` (`cooldown_s=10.0`, `peak_smi=1,565.0 MiB <= 3.5 GiB`, `throttled=False`).
-  - `M15`: Stage 1 report, Hugging Face Apache-2.0 weights, `v1.0-stage1` tag, `ADR-012`.
+- [x] **7. Local `$0` Post-Training Evaluation & Release (`M12`–`M15` — 100% SEALED 2027-01-01):**
+  - `M12` (`Arm 0`–`Arm 4` complete): `logs/eval/m12_*_quant.json` (`Trajectory-GPTQ` cuts `Arm 2` `+0.0206→+0.0114` & `Arm 4` `+0.0250→+0.0080` BPB; `Arm 2` `RTN` `diverged=True`, `Arm 4` all `diverged=False`!).
+  - `M13` (`Arm 0`–`Arm 4` complete): `logs/eval/m13_*_eval.json` + `logs/eval/engram_unplug_bpb_arm3_arm4.json` (`α_t=0` unplug: `Arm 3` `+0.1382` BPB / `-1.5659` fact / `-0.2211` needle; `Arm 4` `+0.1438` BPB / `-1.8551` fact / `-0.0283` needle).
+  - `M14` (`Arm 0`–`Arm 4` complete): `logs/eval/m14_*_sm75.json` (`0.00%` KV slope error on all arms; `Arm 2`/`Arm 4` `6,144 B/tok`; peak `≤ 1,565 MiB`).
+  - `PopQA` + `SV-Spectrum` (`Arm 0`–`Arm 4` complete): `logs/eval/{popqa,sv_spectrum}_*.json`.
+  - `M15` Sealed: `reports/m15/{fig1..fig4}.{png,svg}`, `reports/m15/tables.{md,tex}` (`0` `PENDING_MONTH_2`, `0` `n/a`), `reports/m15/PROVENANCE.md`. **Next: Stage 2 `M18` (`ADR-022`/`ADR-023`).**
 
 ---
 
@@ -137,3 +137,6 @@ Single source of truth for the complete **Stage 1 push-button launch sequence** 
 | `M07` `Arm 0` (`Dense AdamW 6e-4`, `9,537` steps, `H100`) | `ap-hG0l3ix27fEMGddbhj9Uk2` + `ap-puWiSrhFn52lb8lyASrBTI` + `ap-r75nQuDJ78hUFbUG3jEV3k` | `9,537/9,537` exact (`2.5001B` tok); **`ema_final` `val_bpb=0.963579`** (raw `0.963808`); P1 `439.0K tok/s`; `32.04 GB` peak; `9` spikes | `~$8.551` (`$0.00` billed) |
 | `M07` `Arm 1` (`Dense Polar5 1.5e-3`, `9,537` steps, `H100`) | `ap-I0SUKSO55MOL9hZoXmiBpn` | `1h54m56s` (`0` resumes); `9,537/9,537` exact; **`ema_final` `val_bpb=0.940578` (`Δ=-0.023001` vs Arm 0)**; P1 `385.8K tok/s`; `31.65 GB` peak; `0` spikes `>10` | `$9.033` (`$0.00` billed) |
 | `M09` Group D (`P7a–b` Loop `muP` vs `N_rec`, `H100`) | `ap-o02txfkO06aVIilQ5fpYtw` | `16m1s`; **locked `ADR-011`: `P7a` `Loop-μP` (`1.199715` vs `P7b` `1.200419`, `max_gn=6.00` vs `7.58`, `0` spikes, smooth `O(1)` `recursion_rms`)** | `$1.230` (`$0.00` billed) |
+| `M11` `Arm 3` (`Dense + Engram`, `9,537` steps, `Modal H100 Serverless`) | `ap-b0oAIzvH6FIT4iPxiiOIB8` | `1h49m24s` (`0` resumes); `9,537/9,537` exact; **`ema_final` `val_bpb=0.923048` (`Δ=-0.017530` vs Arm 1)**; P1 `421.5K tok/s`; `35.24 GB` peak; `0` spikes | `$8.643` est. (`$8.94` metered, `$0.00` billed) |
+| `M11` `Arm 4 Hero` (`Loop-μP + Engram`, `9,537` steps, `Modal H100 Serverless`) | `ap-OTLbTz7ACPMWPfA2UXCQBp` | `1h57m30s` (`0` resumes); `9,537/9,537` exact; **`ema_final` `val_bpb=0.943919` (`Δ=-0.019660` vs Arm 0, `+0.003341` vs Arm 1)**; P1 `394.4K tok/s`; `34.54 GB` peak; `0` spikes | `$9.279` est. (combined `$18.30` metered, `$0.00` billed) |
+| `M09` `Arm 2` (`Loop-μP`, `9,537` steps, `Modal H100 Serverless` Jan 1) | `ap-9stWRzG3x4mg8c8UyjwRp7` | `1h47m47s` (`0` resumes); `9,537/9,537` exact; **`ema_final` `val_bpb=0.965314` (`Δ=+0.001735` vs Arm 0, `+0.024736` vs Arm 1, `+0.021395` vs Arm 4)**; P1 `431.5K tok/s`; `31.35 GB` peak; `0` spikes | `$8.512` est. (`$8.89` metered, `$0.00` billed) |

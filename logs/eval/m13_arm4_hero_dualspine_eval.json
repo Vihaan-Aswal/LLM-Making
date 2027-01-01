@@ -1,0 +1,184 @@
+{
+  "arm_label": "arm4_hero_dualspine",
+  "checkpoint": "artifacts/checkpoints/arm4_ema_final.pt",
+  "model_preset": "arm4_hero_p7a",
+  "device": "NVIDIA GeForce GTX 1650 Ti",
+  "precision": "fp32",
+  "lm_eval_version": "0.4.13",
+  "tokenizer_sha256": "fe283e53ee35e6daad4e23d01d4fb0304ac3720aa7cfeaab4b8421ffb05c58fd",
+  "seeds": [
+    0,
+    1234,
+    1234,
+    1234
+  ],
+  "lm_eval_elapsed_s": 1855.34,
+  "lm_eval": {
+    "primary": {
+      "lambada_openai": {
+        "name": "lambada_openai",
+        "sample_len": 5153.0,
+        "perplexity,none": 70.01515,
+        "acc,none": 0.278867
+      },
+      "lambada_standard": {
+        "name": "lambada_standard",
+        "sample_len": 5153.0,
+        "perplexity,none": 264.597995,
+        "acc,none": 0.196585
+      },
+      "hellaswag": {
+        "name": "hellaswag",
+        "sample_len": 10042.0,
+        "acc,none": 0.29297,
+        "acc_norm,none": 0.317267
+      }
+    },
+    "appendix_mc": {
+      "openbookqa": {
+        "chance": 0.25,
+        "acc": 0.202,
+        "acc_adj": 0.0,
+        "acc_norm": 0.316,
+        "acc_norm_adj": 0.088
+      },
+      "winogrande": {
+        "chance": 0.5,
+        "acc": 0.523283,
+        "acc_adj": 0.046567
+      },
+      "piqa": {
+        "chance": 0.5,
+        "acc": 0.618607,
+        "acc_adj": 0.237214,
+        "acc_norm": 0.603373,
+        "acc_norm_adj": 0.206746
+      },
+      "arc_challenge": {
+        "chance": 0.25,
+        "acc": 0.212457,
+        "acc_adj": 0.0,
+        "acc_norm": 0.257679,
+        "acc_norm_adj": 0.010239
+      },
+      "arc_easy": {
+        "chance": 0.25,
+        "acc": 0.498737,
+        "acc_adj": 0.33165,
+        "acc_norm": 0.434343,
+        "acc_norm_adj": 0.245791
+      },
+      "sciq": {
+        "chance": 0.25,
+        "acc": 0.782,
+        "acc_adj": 0.709333,
+        "acc_norm": 0.692,
+        "acc_norm_adj": 0.589333
+      },
+      "boolq": {
+        "chance": 0.5,
+        "acc": 0.608563,
+        "acc_adj": 0.217125
+      }
+    }
+  },
+  "needle": {
+    "by_length": {
+      "512": {
+        "n_prompts": 200,
+        "mean_logprob": -0.57182,
+        "exact_match": 1.0,
+        "mean_distance_tokens": 329.1
+      },
+      "1024": {
+        "n_prompts": 200,
+        "mean_logprob": -0.7733,
+        "exact_match": 0.995,
+        "mean_distance_tokens": 597.8
+      },
+      "2048": {
+        "n_prompts": 200,
+        "mean_logprob": -0.94928,
+        "exact_match": 1.0,
+        "mean_distance_tokens": 1135.4
+      },
+      "4096": {
+        "n_prompts": 200,
+        "mean_logprob": -1.00938,
+        "exact_match": 0.985,
+        "mean_distance_tokens": 2210.7
+      },
+      "8192": {
+        "n_prompts": 200,
+        "mean_logprob": -1.29076,
+        "exact_match": 0.995,
+        "mean_distance_tokens": 4361.1
+      }
+    },
+    "overall_mean_logprob": -0.91891,
+    "overall_exact_match": 0.995,
+    "dist_gt_128_mean_logprob": -0.91891,
+    "dist_gt_128_exact_match": 0.995,
+    "n_dist_gt_128": 1000
+  },
+  "needle_elapsed_s": 1849.74,
+  "factual_vs_manipulation": {
+    "factual": {
+      "n_prompts": 100,
+      "mean_logprob": -2.88458,
+      "greedy_exact_match": 0.44
+    },
+    "manipulation_by_task": {
+      "string_reversal": {
+        "n_prompts": 100,
+        "mean_logprob": -18.31063,
+        "greedy_exact_match": 0.0
+      },
+      "mod_arith": {
+        "n_prompts": 100,
+        "mean_logprob": -4.21111,
+        "greedy_exact_match": 0.09
+      },
+      "bracket_match": {
+        "n_prompts": 100,
+        "mean_logprob": -5.3032,
+        "greedy_exact_match": 0.0
+      }
+    },
+    "manipulation_mean_logprob": -9.27498,
+    "manipulation_mean_exact_match": 0.03
+  },
+  "engram_unplug_ablation": {
+    "plugged": {
+      "needle_mean_logprob": -0.91891,
+      "factual_mean_logprob": -2.88458,
+      "manipulation_mean_logprob": -9.27498
+    },
+    "unplugged": {
+      "needle_mean_logprob": -0.94719,
+      "factual_mean_logprob": -4.73966,
+      "manipulation_mean_logprob": -9.75483
+    },
+    "delta": {
+      "needle_mean_logprob": -0.02828,
+      "factual_mean_logprob": -1.85508,
+      "manipulation_mean_logprob": -0.47985
+    }
+  },
+  "completions": {
+    "encyclopedic": {
+      "prompt": "Photosynthesis is the biological process by which plants",
+      "completion": " convert sunlight into food. It is the process by which plants convert sunlight into food. The process of photosynthesis is a complex process that involves several steps, including the conversion of sunlight into food. The first step in photosynthesis is the conversion of sunlight into food. The second step is the conversion of sunlight into food. The third step is the conversion of sunlight into food. The fourth step is the"
+    },
+    "factual_reasoning": {
+      "prompt": "The capital of France is Paris, and the capital of Japan is",
+      "completion": " Tokyo. The capital of Japan is Tokyo, and the capital of Japan is Tokyo. The capital of Japan is Tokyo, and the capital of Japan is Tokyo. The capital of Japan is Tokyo, and the capital of Japan is Tokyo. The capital of Japan is Tokyo, and the capital of Japan is Tokyo. The capital of Japan is Tokyo, and the capital of Japan is Tokyo. The capital of"
+    },
+    "python_code": {
+      "prompt": "def fibonacci(n: int) -> int:\n    \"\"\"Return the n-th Fibonacci number.\"\"\"\n    if n <= 1:\n        return n\n",
+      "completion": "        return n\n        return n\n        return n\n\n#######################################################"
+    }
+  },
+  "elapsed_s": 5617.57,
+  "peak_vram_mib": 1621.53
+}

@@ -1,0 +1,39 @@
+{
+  "dataset": "akariasai/PopQA",
+  "split": "test",
+  "cache_path": "artifacts/eval_cache/popqa_1000.jsonl",
+  "stratification": {
+    "method": "s_pop top-500 high_freq + bottom-500 long_tail (tie-broken by id)",
+    "high_freq_s_pop_range": [
+      116553,
+      15101521
+    ],
+    "long_tail_s_pop_range": [
+      2,
+      57
+    ]
+  },
+  "device": "NVIDIA GeForce GTX 1650 Ti",
+  "precision": "fp32",
+  "arms": {
+    "arm4_hero_dualspine": {
+      "model_preset": "arm4_hero_p7a",
+      "checkpoint": "artifacts/checkpoints/arm4_ema_final.pt",
+      "high_freq": {
+        "n_prompts": 500,
+        "mean_logprob": -13.51445,
+        "greedy_exact_match": 0.0
+      },
+      "long_tail": {
+        "n_prompts": 500,
+        "mean_logprob": -15.73743,
+        "greedy_exact_match": 0.002
+      },
+      "overall": {
+        "n_prompts": 1000,
+        "mean_logprob": -14.62594,
+        "greedy_exact_match": 0.001
+      }
+    }
+  }
+}

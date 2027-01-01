@@ -1,0 +1,26 @@
+{
+  "run_tag": "s1_arm2_loop_lpt",
+  "gpu": "H100",
+  "resumed_from_step": null,
+  "peak_vram_gb": 31.35,
+  "raw_val_loss": 2.870833,
+  "raw_val_bpb": 0.965806,
+  "ema_val_loss": 2.86937,
+  "ema_val_bpb": 0.965314,
+  "summary": {
+    "step": 9537,
+    "tokens_seen": 2500067328,
+    "steps_completed": 9537,
+    "last_loss": 2.7821526527404785,
+    "max_grad_norm": 6.319724,
+    "spike_steps": 0,
+    "last_val_loss": 2.870832808347842,
+    "last_val_bpb": 0.9658062727796681,
+    "last_val_step": 9537,
+    "elapsed_s": 6467.466,
+    "config_sha": "3280cd9d5832f1e4f9d1057c4a149b0b21363de58bef0859c52f5b532a735bd6",
+    "stopped_early": false
+  },
+  "jsonl_line_count": 9537,
+  "est_usd": 8.51212
+}

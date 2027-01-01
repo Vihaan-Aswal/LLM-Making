@@ -1,0 +1,34 @@
+{
+  "source": "EleutherAI/lambada_openai (test, disjoint 32x512 eval split)",
+  "eval_utf8_bytes": 61420,
+  "arms": {
+    "arm3_dense_engram": {
+      "plugged": {
+        "ce": 3.744047,
+        "bpb": 1.424164
+      },
+      "unplugged": {
+        "ce": 4.107366,
+        "bpb": 1.562364
+      },
+      "delta": {
+        "ce": 0.363319,
+        "bpb": 0.1382
+      }
+    },
+    "arm4_hero_dualspine": {
+      "plugged": {
+        "ce": 3.794571,
+        "bpb": 1.443383
+      },
+      "unplugged": {
+        "ce": 4.172499,
+        "bpb": 1.58714
+      },
+      "delta": {
+        "ce": 0.377928,
+        "bpb": 0.143757
+      }
+    }
+  }
+}

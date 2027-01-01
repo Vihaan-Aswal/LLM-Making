@@ -1,0 +1,1171 @@
+{
+  "batch": "EleutherAI/lambada_openai test (16x512, fp32)",
+  "layers_analyzed": {
+    "arm3_dense_engram": 114
+  },
+  "exclusions": [
+    "wte",
+    "e_flat"
+  ],
+  "arms": {
+    "arm3_dense_engram": {
+      "model_preset": "arm3_dense_engram",
+      "checkpoint": "artifacts/checkpoints/arm3_ema_final.pt",
+      "aggregate": {
+        "n_layers": 114,
+        "mean_spectral_entropy_norm": 0.935409,
+        "mean_effective_rank": 401.251407,
+        "mean_top1_energy_share": 0.015951,
+        "mean_top5_energy_share": 0.05793,
+        "mean_cond_ratio": 6394.100398,
+        "max_cond_ratio": 143842.928281,
+        "mean_input_excess_kurtosis": 4075.048769,
+        "max_input_excess_kurtosis": 449750.0967,
+        "mean_input_max_to_rms": 30.367791,
+        "max_input_max_to_rms": 923.4936
+      },
+      "per_layer": {
+        "blocks.0.attn.w_q": {
+          "rank": 768.0,
+          "spectral_entropy_norm": 0.884904,
+          "effective_rank": 357.492076,
+          "top1_energy_share": 0.058438,
+          "top5_energy_share": 0.100991,
+          "cond_ratio": 4943.376729,
+          "input_excess_kurtosis": 1.4026,
+          "input_max_to_rms": 11.9484
+        },
+        "blocks.0.attn.w_k": {
+          "rank": 192.0,
+          "spectral_entropy_norm": 0.914134,
+          "effective_rank": 122.248287,
+          "top1_energy_share": 0.058812,
+          "top5_energy_share": 0.184273,
+          "cond_ratio": 9.258939,
+          "input_excess_kurtosis": 1.4026,
+          "input_max_to_rms": 11.9484
+        },
+        "blocks.0.attn.w_v": {
+          "rank": 192.0,
+          "spectral_entropy_norm": 0.915223,
+          "effective_rank": 122.950213,
+          "top1_energy_share": 0.047844,
+          "top5_energy_share": 0.168944,
+          "cond_ratio": 7.427398,
+          "input_excess_kurtosis": 1.4026,
+          "input_max_to_rms": 11.9484
+        },
+        "blocks.0.attn.w_o": {
+          "rank": 768.0,
+          "spectral_entropy_norm": 0.822557,
+          "effective_rank": 236.252007,
+          "top1_energy_share": 0.03795,
+          "top5_energy_share": 0.165443,
+          "cond_ratio": 40986.908195,
+          "input_excess_kurtosis": 0.2438,
+          "input_max_to_rms": 6.6182
+        },
+        "blocks.0.mlp.w_gate": {
+          "rank": 768.0,
+          "spectral_entropy_norm": 0.966871,
+          "effective_rank": 616.269641,
+          "top1_energy_share": 0.00643,
+          "top5_energy_share": 0.024382,
+          "cond_ratio": 18.725599,
+          "input_excess_kurtosis": -0.24,
+          "input_max_to_rms": 3.955
+        },
+        "blocks.0.mlp.w_up": {
+          "rank": 768.0,
+          "spectral_entropy_norm": 0.963896,
+          "effective_rank": 604.211887,
+          "top1_energy_share": 0.004552,
+          "top5_energy_share": 0.019974,
+          "cond_ratio": 10.888512,
+          "input_excess_kurtosis": -0.24,
+          "input_max_to_rms": 3.955
+        },
+        "blocks.0.mlp.w_down": {
+          "rank": 768.0,
+          "spectral_entropy_norm": 0.960084,
+          "effective_rank": 589.101896,
+          "top1_energy_share": 0.016686,
+          "top5_energy_share": 0.030927,
+          "cond_ratio": 12.680887,
+          "input_excess_kurtosis": 44.6821,
+          "input_max_to_rms": 42.6734
+        },
+        "blocks.1.attn.w_q": {
+          "rank": 768.0,
+          "spectral_entropy_norm": 0.904229,
+          "effective_rank": 406.470024,
+          "top1_energy_share": 0.01458,
+          "top5_energy_share": 0.045963,
+          "cond_ratio": 2269.397551,
+          "input_excess_kurtosis": 0.1059,
+          "input_max_to_rms": 5.3814
+        },
+        "blocks.1.attn.w_k": {
+          "rank": 192.0,
+          "spectral_entropy_norm": 0.933153,
+          "effective_rank": 135.104723,
+          "top1_energy_share": 0.022114,
+          "top5_energy_share": 0.094475,
+          "cond_ratio": 7.757961,
+          "input_excess_kurtosis": 0.1059,
+          "input_max_to_rms": 5.3814
+        },
+        "blocks.1.attn.w_v": {
+          "rank": 192.0,
+          "spectral_entropy_norm": 0.942693,
+          "effective_rank": 142.05373,
+          "top1_energy_share": 0.046419,
+          "top5_energy_share": 0.138683,
+          "cond_ratio": 6.724016,
+          "input_excess_kurtosis": 0.1059,
+          "input_max_to_rms": 5.3814
+        },
+        "blocks.1.attn.w_o": {
+          "rank": 768.0,
+          "spectral_entropy_norm": 0.849316,
+          "effective_rank": 282.217829,
+          "top1_energy_share": 0.0242,
+          "top5_energy_share": 0.101026,
+          "cond_ratio": 4119.440659,
+          "input_excess_kurtosis": -0.1082,
+          "input_max_to_rms": 5.3234
+        },
+        "blocks.1.mlp.w_gate": {
+          "rank": 768.0,
+          "spectral_entropy_norm": 0.960453,
+          "effective_rank": 590.547522,
+          "top1_energy_share": 0.009277,
+          "top5_energy_share": 0.039007,
+          "cond_ratio": 25.565808,
+          "input_excess_kurtosis": -0.0634,
+          "input_max_to_rms": 4.4132
+        },
+        "blocks.1.mlp.w_up": {
+          "rank": 768.0,
+          "spectral_entropy_norm": 0.946856,
+          "effective_rank": 539.536764,
+          "top1_energy_share": 0.008376,
+          "top5_energy_share": 0.032608,
+          "cond_ratio": 70.492498,
+          "input_excess_kurtosis": -0.0634,
+          "input_max_to_rms": 4.4132
+        },
+        "blocks.1.mlp.w_down": {
+          "rank": 768.0,
+          "spectral_entropy_norm": 0.964182,
+          "effective_rank": 605.360233,
+          "top1_energy_share": 0.009751,
+          "top5_energy_share": 0.027739,
+          "cond_ratio": 8.963907,
+          "input_excess_kurtosis": 817.8131,
+          "input_max_to_rms": 163.0957
+        },
+        "blocks.2.attn.w_q": {
+          "rank": 768.0,
+          "spectral_entropy_norm": 0.898215,
+          "effective_rank": 390.547392,
+          "top1_energy_share": 0.013031,
+          "top5_energy_share": 0.052802,
+          "cond_ratio": 8611.846584,
+          "input_excess_kurtosis": -0.285,
+          "input_max_to_rms": 4.3911
+        },
+        "blocks.2.attn.w_k": {
+          "rank": 192.0,
+          "spectral_entropy_norm": 0.944952,
+          "effective_rank": 143.750696,
+          "top1_energy_share": 0.017852,
+          "top5_energy_share": 0.074415,
+          "cond_ratio": 8.47547,
+          "input_excess_kurtosis": -0.285,
+          "input_max_to_rms": 4.3911
+        },
+        "blocks.2.attn.w_v": {
+          "rank": 192.0,
+          "spectral_entropy_norm": 0.930614,
+          "effective_rank": 133.313187,
+          "top1_energy_share": 0.039834,
+          "top5_energy_share": 0.138539,
+          "cond_ratio": 7.351631,
+          "input_excess_kurtosis": -0.285,
+          "input_max_to_rms": 4.3911
+        },
+        "blocks.2.attn.w_o": {
+          "rank": 768.0,
+          "spectral_entropy_norm": 0.874513,
+          "effective_rank": 333.646311,
+          "top1_energy_share": 0.021687,
+          "top5_energy_share": 0.085194,
+          "cond_ratio": 16260.789294,
+          "input_excess_kurtosis": 2.1864,
+          "input_max_to_rms": 11.3229
+        },
+        "blocks.2.mlp.w_gate": {
+          "rank": 768.0,
+          "spectral_entropy_norm": 0.961039,
+          "effective_rank": 592.849248,
+          "top1_energy_share": 0.010398,
+          "top5_energy_share": 0.033859,
+          "cond_ratio": 20.214385,
+          "input_excess_kurtosis": -0.1752,
+          "input_max_to_rms": 4.4994
+        },
+        "blocks.2.mlp.w_up": {
+          "rank": 768.0,
+          "spectral_entropy_norm": 0.963897,
+          "effective_rank": 604.214191,
+          "top1_energy_share": 0.006886,
+          "top5_energy_share": 0.025598,
+          "cond_ratio": 21.627312,
+          "input_excess_kurtosis": -0.1752,
+          "input_max_to_rms": 4.4994
+        },
+        "blocks.2.mlp.w_down": {
+          "rank": 768.0,
+          "spectral_entropy_norm": 0.95777,
+          "effective_rank": 580.110882,
+          "top1_energy_share": 0.021558,
+          "top5_energy_share": 0.040351,
+          "cond_ratio": 12.570862,
+          "input_excess_kurtosis": 153.0278,
+          "input_max_to_rms": 105.747
+        },
+        "blocks.3.attn.w_q": {
+          "rank": 768.0,
+          "spectral_entropy_norm": 0.897659,
+          "effective_rank": 389.107163,
+          "top1_energy_share": 0.014831,
+          "top5_energy_share": 0.061554,
+          "cond_ratio": 5141.5417,
+          "input_excess_kurtosis": -0.2925,
+          "input_max_to_rms": 4.707
+        },
+        "blocks.3.attn.w_k": {
+          "rank": 192.0,
+          "spectral_entropy_norm": 0.944635,
+          "effective_rank": 143.51126,
+          "top1_energy_share": 0.033332,
+          "top5_energy_share": 0.11523,
+          "cond_ratio": 9.092615,
+          "input_excess_kurtosis": -0.2925,
+          "input_max_to_rms": 4.707
+        },
+        "blocks.3.attn.w_v": {
+          "rank": 192.0,
+          "spectral_entropy_norm": 0.954831,
+          "effective_rank": 151.414405,
+          "top1_energy_share": 0.016795,
+          "top5_energy_share": 0.077227,
+          "cond_ratio": 4.687424,
+          "input_excess_kurtosis": -0.2925,
+          "input_max_to_rms": 4.707
+        },
+        "blocks.3.attn.w_o": {
+          "rank": 768.0,
+          "spectral_entropy_norm": 0.896443,
+          "effective_rank": 385.977131,
+          "top1_energy_share": 0.011573,
+          "top5_energy_share": 0.046163,
+          "cond_ratio": 5818.17785,
+          "input_excess_kurtosis": 3.6622,
+          "input_max_to_rms": 12.9639
+        },
+        "blocks.3.mlp.w_gate": {
+          "rank": 768.0,
+          "spectral_entropy_norm": 0.960961,
+          "effective_rank": 592.542888,
+          "top1_energy_share": 0.010064,
+          "top5_energy_share": 0.033749,
+          "cond_ratio": 19.676192,
+          "input_excess_kurtosis": -0.2293,
+          "input_max_to_rms": 4.3768
+        },
+        "blocks.3.mlp.w_up": {
+          "rank": 768.0,
+          "spectral_entropy_norm": 0.963953,
+          "effective_rank": 604.438384,
+          "top1_energy_share": 0.005751,
+          "top5_energy_share": 0.024862,
+          "cond_ratio": 20.014818,
+          "input_excess_kurtosis": -0.2293,
+          "input_max_to_rms": 4.3768
+        },
+        "blocks.3.mlp.w_down": {
+          "rank": 768.0,
+          "spectral_entropy_norm": 0.958519,
+          "effective_rank": 583.005145,
+          "top1_energy_share": 0.020333,
+          "top5_energy_share": 0.041678,
+          "cond_ratio": 15.114634,
+          "input_excess_kurtosis": 308.0765,
+          "input_max_to_rms": 96.8591
+        },
+        "blocks.4.attn.w_q": {
+          "rank": 768.0,
+          "spectral_entropy_norm": 0.90112,
+          "effective_rank": 398.159487,
+          "top1_energy_share": 0.012751,
+          "top5_energy_share": 0.053706,
+          "cond_ratio": 5719.354087,
+          "input_excess_kurtosis": -0.2292,
+          "input_max_to_rms": 5.1632
+        },
+        "blocks.4.attn.w_k": {
+          "rank": 192.0,
+          "spectral_entropy_norm": 0.950566,
+          "effective_rank": 148.05663,
+          "top1_energy_share": 0.028637,
+          "top5_energy_share": 0.100233,
+          "cond_ratio": 8.928578,
+          "input_excess_kurtosis": -0.2292,
+          "input_max_to_rms": 5.1632
+        },
+        "blocks.4.attn.w_v": {
+          "rank": 192.0,
+          "spectral_entropy_norm": 0.966741,
+          "effective_rank": 161.198703,
+          "top1_energy_share": 0.014391,
+          "top5_energy_share": 0.064133,
+          "cond_ratio": 3.947332,
+          "input_excess_kurtosis": -0.2292,
+          "input_max_to_rms": 5.1632
+        },
+        "blocks.4.attn.w_o": {
+          "rank": 768.0,
+          "spectral_entropy_norm": 0.905499,
+          "effective_rank": 409.913397,
+          "top1_energy_share": 0.009184,
+          "top5_energy_share": 0.036963,
+          "cond_ratio": 136250.185315,
+          "input_excess_kurtosis": 3.1387,
+          "input_max_to_rms": 12.2063
+        },
+        "blocks.4.mlp.w_gate": {
+          "rank": 768.0,
+          "spectral_entropy_norm": 0.961331,
+          "effective_rank": 594.002623,
+          "top1_energy_share": 0.009917,
+          "top5_energy_share": 0.031532,
+          "cond_ratio": 17.790858,
+          "input_excess_kurtosis": -0.1712,
+          "input_max_to_rms": 4.7699
+        },
+        "blocks.4.mlp.w_up": {
+          "rank": 768.0,
+          "spectral_entropy_norm": 0.963815,
+          "effective_rank": 603.886985,
+          "top1_energy_share": 0.006136,
+          "top5_energy_share": 0.023557,
+          "cond_ratio": 16.489327,
+          "input_excess_kurtosis": -0.1712,
+          "input_max_to_rms": 4.7699
+        },
+        "blocks.4.mlp.w_down": {
+          "rank": 768.0,
+          "spectral_entropy_norm": 0.957129,
+          "effective_rank": 577.647033,
+          "top1_energy_share": 0.017786,
+          "top5_energy_share": 0.040702,
+          "cond_ratio": 16.436381,
+          "input_excess_kurtosis": 934.3718,
+          "input_max_to_rms": 197.4485
+        },
+        "blocks.5.attn.w_q": {
+          "rank": 768.0,
+          "spectral_entropy_norm": 0.8954,
+          "effective_rank": 383.311787,
+          "top1_energy_share": 0.013322,
+          "top5_energy_share": 0.054636,
+          "cond_ratio": 14892.299867,
+          "input_excess_kurtosis": -0.1498,
+          "input_max_to_rms": 5.2348
+        },
+        "blocks.5.attn.w_k": {
+          "rank": 192.0,
+          "spectral_entropy_norm": 0.943834,
+          "effective_rank": 142.908484,
+          "top1_energy_share": 0.031315,
+          "top5_energy_share": 0.1155,
+          "cond_ratio": 9.777931,
+          "input_excess_kurtosis": -0.1498,
+          "input_max_to_rms": 5.2348
+        },
+        "blocks.5.attn.w_v": {
+          "rank": 192.0,
+          "spectral_entropy_norm": 0.967118,
+          "effective_rank": 161.518627,
+          "top1_energy_share": 0.014534,
+          "top5_energy_share": 0.064918,
+          "cond_ratio": 4.023268,
+          "input_excess_kurtosis": -0.1498,
+          "input_max_to_rms": 5.2348
+        },
+        "blocks.5.attn.w_o": {
+          "rank": 768.0,
+          "spectral_entropy_norm": 0.906091,
+          "effective_rank": 411.527564,
+          "top1_energy_share": 0.007647,
+          "top5_energy_share": 0.034394,
+          "cond_ratio": 2811.888514,
+          "input_excess_kurtosis": 2.9535,
+          "input_max_to_rms": 10.4696
+        },
+        "blocks.5.mlp.w_gate": {
+          "rank": 768.0,
+          "spectral_entropy_norm": 0.960846,
+          "effective_rank": 592.090422,
+          "top1_energy_share": 0.008539,
+          "top5_energy_share": 0.030706,
+          "cond_ratio": 14.887523,
+          "input_excess_kurtosis": -0.0339,
+          "input_max_to_rms": 4.933
+        },
+        "blocks.5.mlp.w_up": {
+          "rank": 768.0,
+          "spectral_entropy_norm": 0.963148,
+          "effective_rank": 601.213206,
+          "top1_energy_share": 0.005547,
+          "top5_energy_share": 0.023652,
+          "cond_ratio": 13.08019,
+          "input_excess_kurtosis": -0.0339,
+          "input_max_to_rms": 4.933
+        },
+        "blocks.5.mlp.w_down": {
+          "rank": 768.0,
+          "spectral_entropy_norm": 0.95453,
+          "effective_rank": 567.760458,
+          "top1_energy_share": 0.014109,
+          "top5_energy_share": 0.03951,
+          "cond_ratio": 12.547404,
+          "input_excess_kurtosis": 449750.0967,
+          "input_max_to_rms": 923.4936
+        },
+        "blocks.6.attn.w_q": {
+          "rank": 768.0,
+          "spectral_entropy_norm": 0.889526,
+          "effective_rank": 368.641406,
+          "top1_energy_share": 0.015592,
+          "top5_energy_share": 0.06534,
+          "cond_ratio": 38376.081184,
+          "input_excess_kurtosis": -0.1429,
+          "input_max_to_rms": 5.4532
+        },
+        "blocks.6.attn.w_k": {
+          "rank": 192.0,
+          "spectral_entropy_norm": 0.94277,
+          "effective_rank": 142.111318,
+          "top1_energy_share": 0.023371,
+          "top5_energy_share": 0.085609,
+          "cond_ratio": 11.323924,
+          "input_excess_kurtosis": -0.1429,
+          "input_max_to_rms": 5.4532
+        },
+        "blocks.6.attn.w_v": {
+          "rank": 192.0,
+          "spectral_entropy_norm": 0.969538,
+          "effective_rank": 163.58644,
+          "top1_energy_share": 0.013962,
+          "top5_energy_share": 0.064156,
+          "cond_ratio": 3.786985,
+          "input_excess_kurtosis": -0.1429,
+          "input_max_to_rms": 5.4532
+        },
+        "blocks.6.attn.w_o": {
+          "rank": 768.0,
+          "spectral_entropy_norm": 0.894256,
+          "effective_rank": 380.41045,
+          "top1_energy_share": 0.012602,
+          "top5_energy_share": 0.043756,
+          "cond_ratio": 39808.86906,
+          "input_excess_kurtosis": 1.785,
+          "input_max_to_rms": 11.3469
+        },
+        "blocks.6.mlp.w_gate": {
+          "rank": 768.0,
+          "spectral_entropy_norm": 0.960601,
+          "effective_rank": 591.128175,
+          "top1_energy_share": 0.007593,
+          "top5_energy_share": 0.029779,
+          "cond_ratio": 13.295558,
+          "input_excess_kurtosis": -0.0055,
+          "input_max_to_rms": 5.1085
+        },
+        "blocks.6.mlp.w_up": {
+          "rank": 768.0,
+          "spectral_entropy_norm": 0.961755,
+          "effective_rank": 595.674971,
+          "top1_energy_share": 0.005598,
+          "top5_energy_share": 0.02469,
+          "cond_ratio": 9.828739,
+          "input_excess_kurtosis": -0.0055,
+          "input_max_to_rms": 5.1085
+        },
+        "blocks.6.mlp.w_down": {
+          "rank": 768.0,
+          "spectral_entropy_norm": 0.954174,
+          "effective_rank": 566.417607,
+          "top1_energy_share": 0.014402,
+          "top5_energy_share": 0.040751,
+          "cond_ratio": 11.415613,
+          "input_excess_kurtosis": 2859.1881,
+          "input_max_to_rms": 214.0091
+        },
+        "blocks.7.attn.w_q": {
+          "rank": 768.0,
+          "spectral_entropy_norm": 0.882194,
+          "effective_rank": 351.113738,
+          "top1_energy_share": 0.015407,
+          "top5_energy_share": 0.061013,
+          "cond_ratio": 32567.649319,
+          "input_excess_kurtosis": -0.1184,
+          "input_max_to_rms": 5.152
+        },
+        "blocks.7.attn.w_k": {
+          "rank": 192.0,
+          "spectral_entropy_norm": 0.939186,
+          "effective_rank": 139.458495,
+          "top1_energy_share": 0.023031,
+          "top5_energy_share": 0.080316,
+          "cond_ratio": 13.968211,
+          "input_excess_kurtosis": -0.1184,
+          "input_max_to_rms": 5.152
+        },
+        "blocks.7.attn.w_v": {
+          "rank": 192.0,
+          "spectral_entropy_norm": 0.974223,
+          "effective_rank": 167.666014,
+          "top1_energy_share": 0.013102,
+          "top5_energy_share": 0.061281,
+          "cond_ratio": 3.345724,
+          "input_excess_kurtosis": -0.1184,
+          "input_max_to_rms": 5.152
+        },
+        "blocks.7.attn.w_o": {
+          "rank": 768.0,
+          "spectral_entropy_norm": 0.892502,
+          "effective_rank": 376.002917,
+          "top1_energy_share": 0.009774,
+          "top5_energy_share": 0.041729,
+          "cond_ratio": 2056.708774,
+          "input_excess_kurtosis": 3.8144,
+          "input_max_to_rms": 12.1875
+        },
+        "blocks.7.mlp.w_gate": {
+          "rank": 768.0,
+          "spectral_entropy_norm": 0.961196,
+          "effective_rank": 593.467536,
+          "top1_energy_share": 0.007981,
+          "top5_energy_share": 0.030334,
+          "cond_ratio": 11.353383,
+          "input_excess_kurtosis": 0.042,
+          "input_max_to_rms": 5.1068
+        },
+        "blocks.7.mlp.w_up": {
+          "rank": 768.0,
+          "spectral_entropy_norm": 0.96331,
+          "effective_rank": 601.862314,
+          "top1_energy_share": 0.005968,
+          "top5_energy_share": 0.024652,
+          "cond_ratio": 8.797272,
+          "input_excess_kurtosis": 0.042,
+          "input_max_to_rms": 5.1068
+        },
+        "blocks.7.mlp.w_down": {
+          "rank": 768.0,
+          "spectral_entropy_norm": 0.958036,
+          "effective_rank": 581.138599,
+          "top1_energy_share": 0.012413,
+          "top5_energy_share": 0.038887,
+          "cond_ratio": 10.06195,
+          "input_excess_kurtosis": 142.3038,
+          "input_max_to_rms": 104.8822
+        },
+        "blocks.8.attn.w_q": {
+          "rank": 768.0,
+          "spectral_entropy_norm": 0.875773,
+          "effective_rank": 336.451105,
+          "top1_energy_share": 0.01799,
+          "top5_energy_share": 0.067774,
+          "cond_ratio": 3077.681228,
+          "input_excess_kurtosis": -0.0537,
+          "input_max_to_rms": 5.5466
+        },
+        "blocks.8.attn.w_k": {
+          "rank": 192.0,
+          "spectral_entropy_norm": 0.933557,
+          "effective_rank": 135.391774,
+          "top1_energy_share": 0.023439,
+          "top5_energy_share": 0.098585,
+          "cond_ratio": 9.713503,
+          "input_excess_kurtosis": -0.0537,
+          "input_max_to_rms": 5.5466
+        },
+        "blocks.8.attn.w_v": {
+          "rank": 192.0,
+          "spectral_entropy_norm": 0.960141,
+          "effective_rank": 155.700612,
+          "top1_energy_share": 0.015838,
+          "top5_energy_share": 0.073687,
+          "cond_ratio": 4.369728,
+          "input_excess_kurtosis": -0.0537,
+          "input_max_to_rms": 5.5466
+        },
+        "blocks.8.attn.w_o": {
+          "rank": 768.0,
+          "spectral_entropy_norm": 0.894086,
+          "effective_rank": 379.979159,
+          "top1_energy_share": 0.00934,
+          "top5_energy_share": 0.0434,
+          "cond_ratio": 1528.301193,
+          "input_excess_kurtosis": 3.6824,
+          "input_max_to_rms": 13.7242
+        },
+        "blocks.8.mlp.w_gate": {
+          "rank": 768.0,
+          "spectral_entropy_norm": 0.963021,
+          "effective_rank": 600.709718,
+          "top1_energy_share": 0.007959,
+          "top5_energy_share": 0.029028,
+          "cond_ratio": 12.88306,
+          "input_excess_kurtosis": 0.0271,
+          "input_max_to_rms": 5.7072
+        },
+        "blocks.8.mlp.w_up": {
+          "rank": 768.0,
+          "spectral_entropy_norm": 0.964758,
+          "effective_rank": 607.680864,
+          "top1_energy_share": 0.006023,
+          "top5_energy_share": 0.024876,
+          "cond_ratio": 8.16141,
+          "input_excess_kurtosis": 0.0271,
+          "input_max_to_rms": 5.7072
+        },
+        "blocks.8.mlp.w_down": {
+          "rank": 768.0,
+          "spectral_entropy_norm": 0.961463,
+          "effective_rank": 594.524018,
+          "top1_energy_share": 0.009147,
+          "top5_energy_share": 0.033685,
+          "cond_ratio": 8.182576,
+          "input_excess_kurtosis": 405.8268,
+          "input_max_to_rms": 123.828
+        },
+        "blocks.9.attn.w_q": {
+          "rank": 768.0,
+          "spectral_entropy_norm": 0.879267,
+          "effective_rank": 344.353288,
+          "top1_energy_share": 0.01801,
+          "top5_energy_share": 0.063868,
+          "cond_ratio": 2820.709108,
+          "input_excess_kurtosis": -0.0235,
+          "input_max_to_rms": 5.7546
+        },
+        "blocks.9.attn.w_k": {
+          "rank": 192.0,
+          "spectral_entropy_norm": 0.945081,
+          "effective_rank": 143.848544,
+          "top1_energy_share": 0.022809,
+          "top5_energy_share": 0.084219,
+          "cond_ratio": 11.105349,
+          "input_excess_kurtosis": -0.0235,
+          "input_max_to_rms": 5.7546
+        },
+        "blocks.9.attn.w_v": {
+          "rank": 192.0,
+          "spectral_entropy_norm": 0.970017,
+          "effective_rank": 163.998664,
+          "top1_energy_share": 0.01152,
+          "top5_energy_share": 0.055547,
+          "cond_ratio": 3.301547,
+          "input_excess_kurtosis": -0.0235,
+          "input_max_to_rms": 5.7546
+        },
+        "blocks.9.attn.w_o": {
+          "rank": 768.0,
+          "spectral_entropy_norm": 0.896889,
+          "effective_rank": 387.122688,
+          "top1_energy_share": 0.007272,
+          "top5_energy_share": 0.034267,
+          "cond_ratio": 13874.083199,
+          "input_excess_kurtosis": 3.7963,
+          "input_max_to_rms": 13.1268
+        },
+        "blocks.9.mlp.w_gate": {
+          "rank": 768.0,
+          "spectral_entropy_norm": 0.963868,
+          "effective_rank": 604.097806,
+          "top1_energy_share": 0.007522,
+          "top5_energy_share": 0.02667,
+          "cond_ratio": 11.29406,
+          "input_excess_kurtosis": 0.0181,
+          "input_max_to_rms": 5.4495
+        },
+        "blocks.9.mlp.w_up": {
+          "rank": 768.0,
+          "spectral_entropy_norm": 0.965836,
+          "effective_rank": 612.049046,
+          "top1_energy_share": 0.005856,
+          "top5_energy_share": 0.023377,
+          "cond_ratio": 10.82753,
+          "input_excess_kurtosis": 0.0181,
+          "input_max_to_rms": 5.4495
+        },
+        "blocks.9.mlp.w_down": {
+          "rank": 768.0,
+          "spectral_entropy_norm": 0.96454,
+          "effective_rank": 606.801774,
+          "top1_energy_share": 0.007789,
+          "top5_energy_share": 0.028813,
+          "cond_ratio": 7.343065,
+          "input_excess_kurtosis": 173.5985,
+          "input_max_to_rms": 76.8486
+        },
+        "blocks.10.attn.w_q": {
+          "rank": 768.0,
+          "spectral_entropy_norm": 0.882908,
+          "effective_rank": 352.783397,
+          "top1_energy_share": 0.018656,
+          "top5_energy_share": 0.057953,
+          "cond_ratio": 37471.791349,
+          "input_excess_kurtosis": -0.007,
+          "input_max_to_rms": 5.6257
+        },
+        "blocks.10.attn.w_k": {
+          "rank": 192.0,
+          "spectral_entropy_norm": 0.940842,
+          "effective_rank": 140.677532,
+          "top1_energy_share": 0.025732,
+          "top5_energy_share": 0.099892,
+          "cond_ratio": 9.473741,
+          "input_excess_kurtosis": -0.007,
+          "input_max_to_rms": 5.6257
+        },
+        "blocks.10.attn.w_v": {
+          "rank": 192.0,
+          "spectral_entropy_norm": 0.969008,
+          "effective_rank": 163.131375,
+          "top1_energy_share": 0.011573,
+          "top5_energy_share": 0.055826,
+          "cond_ratio": 3.615237,
+          "input_excess_kurtosis": -0.007,
+          "input_max_to_rms": 5.6257
+        },
+        "blocks.10.attn.w_o": {
+          "rank": 768.0,
+          "spectral_entropy_norm": 0.896006,
+          "effective_rank": 384.857353,
+          "top1_energy_share": 0.006844,
+          "top5_energy_share": 0.033545,
+          "cond_ratio": 143842.928281,
+          "input_excess_kurtosis": 4.9966,
+          "input_max_to_rms": 14.6223
+        },
+        "blocks.10.mlp.w_gate": {
+          "rank": 768.0,
+          "spectral_entropy_norm": 0.965033,
+          "effective_rank": 608.791096,
+          "top1_energy_share": 0.00635,
+          "top5_energy_share": 0.022709,
+          "cond_ratio": 12.314031,
+          "input_excess_kurtosis": 0.0114,
+          "input_max_to_rms": 5.2363
+        },
+        "blocks.10.mlp.w_up": {
+          "rank": 768.0,
+          "spectral_entropy_norm": 0.966433,
+          "effective_rank": 614.482335,
+          "top1_energy_share": 0.005407,
+          "top5_energy_share": 0.021522,
+          "cond_ratio": 11.095661,
+          "input_excess_kurtosis": 0.0114,
+          "input_max_to_rms": 5.2363
+        },
+        "blocks.10.mlp.w_down": {
+          "rank": 768.0,
+          "spectral_entropy_norm": 0.963891,
+          "effective_rank": 604.188838,
+          "top1_energy_share": 0.007223,
+          "top5_energy_share": 0.028061,
+          "cond_ratio": 7.460567,
+          "input_excess_kurtosis": 137.2328,
+          "input_max_to_rms": 71.6868
+        },
+        "blocks.11.attn.w_q": {
+          "rank": 768.0,
+          "spectral_entropy_norm": 0.874371,
+          "effective_rank": 333.331133,
+          "top1_energy_share": 0.023059,
+          "top5_energy_share": 0.068387,
+          "cond_ratio": 6063.327775,
+          "input_excess_kurtosis": 0.0725,
+          "input_max_to_rms": 6.5576
+        },
+        "blocks.11.attn.w_k": {
+          "rank": 192.0,
+          "spectral_entropy_norm": 0.919788,
+          "effective_rank": 125.937094,
+          "top1_energy_share": 0.027953,
+          "top5_energy_share": 0.109017,
+          "cond_ratio": 13.061706,
+          "input_excess_kurtosis": 0.0725,
+          "input_max_to_rms": 6.5576
+        },
+        "blocks.11.attn.w_v": {
+          "rank": 192.0,
+          "spectral_entropy_norm": 0.972299,
+          "effective_rank": 165.978755,
+          "top1_energy_share": 0.014488,
+          "top5_energy_share": 0.061961,
+          "cond_ratio": 3.652343,
+          "input_excess_kurtosis": 0.0725,
+          "input_max_to_rms": 6.5576
+        },
+        "blocks.11.attn.w_o": {
+          "rank": 768.0,
+          "spectral_entropy_norm": 0.9058,
+          "effective_rank": 410.73281,
+          "top1_energy_share": 0.006768,
+          "top5_energy_share": 0.03263,
+          "cond_ratio": 4871.584898,
+          "input_excess_kurtosis": 5.1447,
+          "input_max_to_rms": 11.7159
+        },
+        "blocks.11.mlp.w_gate": {
+          "rank": 768.0,
+          "spectral_entropy_norm": 0.964839,
+          "effective_rank": 608.006067,
+          "top1_energy_share": 0.006313,
+          "top5_energy_share": 0.023502,
+          "cond_ratio": 11.6768,
+          "input_excess_kurtosis": 0.141,
+          "input_max_to_rms": 6.387
+        },
+        "blocks.11.mlp.w_up": {
+          "rank": 768.0,
+          "spectral_entropy_norm": 0.966606,
+          "effective_rank": 615.185957,
+          "top1_energy_share": 0.00498,
+          "top5_energy_share": 0.02101,
+          "cond_ratio": 9.885302,
+          "input_excess_kurtosis": 0.141,
+          "input_max_to_rms": 6.387
+        },
+        "blocks.11.mlp.w_down": {
+          "rank": 768.0,
+          "spectral_entropy_norm": 0.966921,
+          "effective_rank": 616.478023,
+          "top1_energy_share": 0.006961,
+          "top5_energy_share": 0.027251,
+          "cond_ratio": 7.396903,
+          "input_excess_kurtosis": 8302.2157,
+          "input_max_to_rms": 313.7
+        },
+        "blocks.12.attn.w_q": {
+          "rank": 768.0,
+          "spectral_entropy_norm": 0.883001,
+          "effective_rank": 353.000805,
+          "top1_energy_share": 0.022323,
+          "top5_energy_share": 0.07065,
+          "cond_ratio": 12854.346745,
+          "input_excess_kurtosis": 0.6248,
+          "input_max_to_rms": 8.8842
+        },
+        "blocks.12.attn.w_k": {
+          "rank": 192.0,
+          "spectral_entropy_norm": 0.926614,
+          "effective_rank": 130.538705,
+          "top1_energy_share": 0.031118,
+          "top5_energy_share": 0.12486,
+          "cond_ratio": 11.585831,
+          "input_excess_kurtosis": 0.6248,
+          "input_max_to_rms": 8.8842
+        },
+        "blocks.12.attn.w_v": {
+          "rank": 192.0,
+          "spectral_entropy_norm": 0.956256,
+          "effective_rank": 152.55329,
+          "top1_energy_share": 0.014293,
+          "top5_energy_share": 0.068079,
+          "cond_ratio": 4.391779,
+          "input_excess_kurtosis": 0.6248,
+          "input_max_to_rms": 8.8842
+        },
+        "blocks.12.attn.w_o": {
+          "rank": 768.0,
+          "spectral_entropy_norm": 0.901642,
+          "effective_rank": 399.543097,
+          "top1_energy_share": 0.006848,
+          "top5_energy_share": 0.032693,
+          "cond_ratio": 21938.58032,
+          "input_excess_kurtosis": 1.8537,
+          "input_max_to_rms": 12.6846
+        },
+        "blocks.12.mlp.w_gate": {
+          "rank": 768.0,
+          "spectral_entropy_norm": 0.96617,
+          "effective_rank": 613.408521,
+          "top1_energy_share": 0.004877,
+          "top5_energy_share": 0.020728,
+          "cond_ratio": 10.036397,
+          "input_excess_kurtosis": 0.3573,
+          "input_max_to_rms": 7.0359
+        },
+        "blocks.12.mlp.w_up": {
+          "rank": 768.0,
+          "spectral_entropy_norm": 0.967507,
+          "effective_rank": 618.881407,
+          "top1_energy_share": 0.004941,
+          "top5_energy_share": 0.020462,
+          "cond_ratio": 9.470488,
+          "input_excess_kurtosis": 0.3573,
+          "input_max_to_rms": 7.0359
+        },
+        "blocks.12.mlp.w_down": {
+          "rank": 768.0,
+          "spectral_entropy_norm": 0.96884,
+          "effective_rank": 624.387044,
+          "top1_energy_share": 0.00656,
+          "top5_energy_share": 0.024053,
+          "cond_ratio": 7.746481,
+          "input_excess_kurtosis": 135.0838,
+          "input_max_to_rms": 120.9854
+        },
+        "blocks.13.attn.w_q": {
+          "rank": 768.0,
+          "spectral_entropy_norm": 0.885684,
+          "effective_rank": 359.350532,
+          "top1_energy_share": 0.02334,
+          "top5_energy_share": 0.077354,
+          "cond_ratio": 25021.689732,
+          "input_excess_kurtosis": 1.1626,
+          "input_max_to_rms": 9.0486
+        },
+        "blocks.13.attn.w_k": {
+          "rank": 192.0,
+          "spectral_entropy_norm": 0.922858,
+          "effective_rank": 127.986392,
+          "top1_energy_share": 0.033573,
+          "top5_energy_share": 0.134131,
+          "cond_ratio": 11.142792,
+          "input_excess_kurtosis": 1.1626,
+          "input_max_to_rms": 9.0486
+        },
+        "blocks.13.attn.w_v": {
+          "rank": 192.0,
+          "spectral_entropy_norm": 0.95082,
+          "effective_rank": 148.254933,
+          "top1_energy_share": 0.017406,
+          "top5_energy_share": 0.077055,
+          "cond_ratio": 5.035411,
+          "input_excess_kurtosis": 1.1626,
+          "input_max_to_rms": 9.0486
+        },
+        "blocks.13.attn.w_o": {
+          "rank": 768.0,
+          "spectral_entropy_norm": 0.906171,
+          "effective_rank": 411.747206,
+          "top1_energy_share": 0.006245,
+          "top5_energy_share": 0.030029,
+          "cond_ratio": 27709.868678,
+          "input_excess_kurtosis": 2.5683,
+          "input_max_to_rms": 11.9679
+        },
+        "blocks.13.mlp.w_gate": {
+          "rank": 768.0,
+          "spectral_entropy_norm": 0.966552,
+          "effective_rank": 614.965402,
+          "top1_energy_share": 0.004464,
+          "top5_energy_share": 0.019781,
+          "cond_ratio": 9.345066,
+          "input_excess_kurtosis": 0.5485,
+          "input_max_to_rms": 7.0061
+        },
+        "blocks.13.mlp.w_up": {
+          "rank": 768.0,
+          "spectral_entropy_norm": 0.967843,
+          "effective_rank": 620.262564,
+          "top1_energy_share": 0.004724,
+          "top5_energy_share": 0.019538,
+          "cond_ratio": 8.594178,
+          "input_excess_kurtosis": 0.5485,
+          "input_max_to_rms": 7.0061
+        },
+        "blocks.13.mlp.w_down": {
+          "rank": 768.0,
+          "spectral_entropy_norm": 0.969245,
+          "effective_rank": 626.069402,
+          "top1_energy_share": 0.005619,
+          "top5_energy_share": 0.021892,
+          "cond_ratio": 6.519859,
+          "input_excess_kurtosis": 88.938,
+          "input_max_to_rms": 63.5308
+        },
+        "blocks.14.attn.w_q": {
+          "rank": 768.0,
+          "spectral_entropy_norm": 0.872033,
+          "effective_rank": 328.192733,
+          "top1_energy_share": 0.026869,
+          "top5_energy_share": 0.094985,
+          "cond_ratio": 19606.892857,
+          "input_excess_kurtosis": 2.9517,
+          "input_max_to_rms": 11.622
+        },
+        "blocks.14.attn.w_k": {
+          "rank": 192.0,
+          "spectral_entropy_norm": 0.914254,
+          "effective_rank": 122.325841,
+          "top1_energy_share": 0.039835,
+          "top5_energy_share": 0.1402,
+          "cond_ratio": 11.270184,
+          "input_excess_kurtosis": 2.9517,
+          "input_max_to_rms": 11.622
+        },
+        "blocks.14.attn.w_v": {
+          "rank": 192.0,
+          "spectral_entropy_norm": 0.957309,
+          "effective_rank": 153.399521,
+          "top1_energy_share": 0.020345,
+          "top5_energy_share": 0.082245,
+          "cond_ratio": 4.839406,
+          "input_excess_kurtosis": 2.9517,
+          "input_max_to_rms": 11.622
+        },
+        "blocks.14.attn.w_o": {
+          "rank": 768.0,
+          "spectral_entropy_norm": 0.902151,
+          "effective_rank": 400.895766,
+          "top1_energy_share": 0.010535,
+          "top5_energy_share": 0.041354,
+          "cond_ratio": 1674.37444,
+          "input_excess_kurtosis": 5.6134,
+          "input_max_to_rms": 11.9286
+        },
+        "blocks.14.mlp.w_gate": {
+          "rank": 768.0,
+          "spectral_entropy_norm": 0.966584,
+          "effective_rank": 615.099133,
+          "top1_energy_share": 0.004684,
+          "top5_energy_share": 0.020077,
+          "cond_ratio": 8.171406,
+          "input_excess_kurtosis": 0.8477,
+          "input_max_to_rms": 7.7998
+        },
+        "blocks.14.mlp.w_up": {
+          "rank": 768.0,
+          "spectral_entropy_norm": 0.968076,
+          "effective_rank": 621.226025,
+          "top1_energy_share": 0.00469,
+          "top5_energy_share": 0.019271,
+          "cond_ratio": 8.10235,
+          "input_excess_kurtosis": 0.8477,
+          "input_max_to_rms": 7.7998
+        },
+        "blocks.14.mlp.w_down": {
+          "rank": 768.0,
+          "spectral_entropy_norm": 0.968368,
+          "effective_rank": 622.429561,
+          "top1_energy_share": 0.005804,
+          "top5_energy_share": 0.021756,
+          "cond_ratio": 7.314413,
+          "input_excess_kurtosis": 88.1861,
+          "input_max_to_rms": 60.5801
+        },
+        "blocks.15.attn.w_q": {
+          "rank": 768.0,
+          "spectral_entropy_norm": 0.880649,
+          "effective_rank": 347.528035,
+          "top1_energy_share": 0.024104,
+          "top5_energy_share": 0.087714,
+          "cond_ratio": 2394.296982,
+          "input_excess_kurtosis": 5.038,
+          "input_max_to_rms": 12.2972
+        },
+        "blocks.15.attn.w_k": {
+          "rank": 192.0,
+          "spectral_entropy_norm": 0.909189,
+          "effective_rank": 119.111304,
+          "top1_energy_share": 0.046986,
+          "top5_energy_share": 0.15536,
+          "cond_ratio": 12.123842,
+          "input_excess_kurtosis": 5.038,
+          "input_max_to_rms": 12.2972
+        },
+        "blocks.15.attn.w_v": {
+          "rank": 192.0,
+          "spectral_entropy_norm": 0.968034,
+          "effective_rank": 162.298077,
+          "top1_energy_share": 0.012872,
+          "top5_energy_share": 0.062164,
+          "cond_ratio": 3.527112,
+          "input_excess_kurtosis": 5.038,
+          "input_max_to_rms": 12.2972
+        },
+        "blocks.15.attn.w_o": {
+          "rank": 768.0,
+          "spectral_entropy_norm": 0.909147,
+          "effective_rank": 419.968309,
+          "top1_energy_share": 0.00636,
+          "top5_energy_share": 0.030212,
+          "cond_ratio": 42575.547877,
+          "input_excess_kurtosis": 2.8389,
+          "input_max_to_rms": 13.0127
+        },
+        "blocks.15.mlp.w_gate": {
+          "rank": 768.0,
+          "spectral_entropy_norm": 0.965902,
+          "effective_rank": 612.317897,
+          "top1_energy_share": 0.006753,
+          "top5_energy_share": 0.024387,
+          "cond_ratio": 7.02394,
+          "input_excess_kurtosis": 18.4637,
+          "input_max_to_rms": 16.0111
+        },
+        "blocks.15.mlp.w_up": {
+          "rank": 768.0,
+          "spectral_entropy_norm": 0.967361,
+          "effective_rank": 618.282042,
+          "top1_energy_share": 0.006791,
+          "top5_energy_share": 0.023164,
+          "cond_ratio": 6.605704,
+          "input_excess_kurtosis": 18.4637,
+          "input_max_to_rms": 16.0111
+        },
+        "blocks.15.mlp.w_down": {
+          "rank": 768.0,
+          "spectral_entropy_norm": 0.963838,
+          "effective_rank": 603.97741,
+          "top1_energy_share": 0.008319,
+          "top5_energy_share": 0.02897,
+          "cond_ratio": 13.6594,
+          "input_excess_kurtosis": 97.0609,
+          "input_max_to_rms": 51.7034
+        },
+        "engram.w_k_eng": {
+          "rank": 512.0,
+          "spectral_entropy_norm": 0.828162,
+          "effective_rank": 175.272311,
+          "top1_energy_share": 0.070541,
+          "top5_energy_share": 0.20421,
+          "cond_ratio": 63.412242,
+          "input_excess_kurtosis": 0.2211,
+          "input_max_to_rms": 5.8705
+        },
+        "engram.w_v_eng": {
+          "rank": 512.0,
+          "spectral_entropy_norm": 0.886362,
+          "effective_rank": 251.995762,
+          "top1_energy_share": 0.009857,
+          "top5_energy_share": 0.043518,
+          "cond_ratio": 27.796587,
+          "input_excess_kurtosis": 0.2211,
+          "input_max_to_rms": 5.8705
+        }
+      }
+    }
+  }
+}

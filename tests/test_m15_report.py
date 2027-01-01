@@ -12,7 +12,7 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 
 
 @pytest.mark.cpu
-def test_build_m15_report_outputs_and_pending_slots(tmp_path: Path) -> None:
+def test_build_m15_report_outputs_all_five_arms(tmp_path: Path) -> None:
     logs_dir = REPO_ROOT / "logs"
     out_dir = tmp_path / "m15"
     outputs = build_report(logs_dir, out_dir)
@@ -36,10 +36,21 @@ def test_build_m15_report_outputs_and_pending_slots(tmp_path: Path) -> None:
 
     md_text = (out_dir / "tables.md").read_text(encoding="utf-8")
     tex_text = (out_dir / "tables.tex").read_text(encoding="utf-8")
-    assert "Arm 0 (Dense AdamW)" in md_text
-    assert "Arm 1 (Dense Polar5)" in md_text
-    assert "PENDING_MONTH_2" in md_text
-    assert "PENDING\\_MONTH\\_2" in tex_text
+    for arm_name in (
+        "Arm 0 (Dense AdamW)",
+        "Arm 1 (Dense Polar5)",
+        "Arm 2 (2+4×3+2 Loop-μP)",
+        "Arm 3 (Dense+Engram)",
+        "Arm 4 (2+4×3+2 Hero)",
+    ):
+        assert arm_name in md_text
+    for table_hdr in ("Table 1", "Table 2", "Table 3", "Table 4"):
+        assert table_hdr in md_text
+        assert table_hdr in tex_text
+    assert "PENDING_MONTH_2" not in md_text
+    assert "PENDING\\_MONTH\\_2" not in tex_text
+    assert "n/a" not in md_text
+    assert "n/a" not in tex_text
     assert "\\textasciitilde{}\\$8.55" in tex_text
     assert "\\~$" not in tex_text
 
@@ -47,6 +58,23 @@ def test_build_m15_report_outputs_and_pending_slots(tmp_path: Path) -> None:
     build_report(logs_dir, out_dir)
     assert (out_dir / "tables.md").read_text(encoding="utf-8") == md_text
     assert (out_dir / "tables.tex").read_text(encoding="utf-8") == tex_text
+
+
+@pytest.mark.cpu
+def test_build_m15_report_pending_fallback(tmp_path: Path) -> None:
+    import json
+
+    logs_dir = tmp_path / "logs"
+    logs_dir.mkdir()
+    (logs_dir / "arm0_dense_adamw_summary.json").write_text(
+        json.dumps({"ema_val_bpb": 0.96, "est_usd": 8.55}), encoding="utf-8"
+    )
+    out_dir = tmp_path / "m15_pending"
+    build_report(logs_dir, out_dir)
+    md_text = (out_dir / "tables.md").read_text(encoding="utf-8")
+    tex_text = (out_dir / "tables.tex").read_text(encoding="utf-8")
+    assert "PENDING_MONTH_2" in md_text
+    assert "PENDING\\_MONTH\\_2" in tex_text
 
 
 @pytest.mark.cpu

@@ -2,18 +2,18 @@
   "weights_status": "trained_ema_final",
   "batch_size": 1,
   "device": "NVIDIA GeForce GTX 1650 Ti",
-  "elapsed_s": 291.91,
-  "cooldown_s": 10.0,
-  "max_start_temp_c": 72.0,
-  "peak_nvidia_smi_used_mib": 1565.0,
+  "elapsed_s": 369.86,
+  "cooldown_s": 15.0,
+  "max_start_temp_c": 64.0,
+  "peak_nvidia_smi_used_mib": 785.0,
   "within_3_5_gib_ceiling": true,
   "any_throttling_suspected": false,
   "initial_telemetry": {
-    "temp_c": 70.0,
-    "graphics_clock_mhz": 840.0,
+    "temp_c": 68.0,
+    "graphics_clock_mhz": 885.0,
     "mem_clock_mhz": 810.0,
-    "power_w": 7.67,
-    "mem_used_mib": 320.0
+    "power_w": 8.62,
+    "mem_used_mib": 289.0
   },
   "entries": [
     {
@@ -42,8 +42,8 @@
             "analytic_kv_bytes": 12582912,
             "torch_peak_allocated_mib": 454.58,
             "torch_peak_reserved_mib": 508.0,
-            "nvidia_smi_used_mib": 813.0,
-            "v_peak_mib": 813.0
+            "nvidia_smi_used_mib": 777.0,
+            "v_peak_mib": 777.0
           },
           {
             "seq_len": 2048,
@@ -52,8 +52,8 @@
             "analytic_kv_bytes": 50331648,
             "torch_peak_allocated_mib": 496.59,
             "torch_peak_reserved_mib": 534.0,
-            "nvidia_smi_used_mib": 839.0,
-            "v_peak_mib": 839.0
+            "nvidia_smi_used_mib": 803.0,
+            "v_peak_mib": 803.0
           },
           {
             "seq_len": 4096,
@@ -62,8 +62,8 @@
             "analytic_kv_bytes": 100663296,
             "torch_peak_allocated_mib": 539.11,
             "torch_peak_reserved_mib": 596.0,
-            "nvidia_smi_used_mib": 901.0,
-            "v_peak_mib": 901.0
+            "nvidia_smi_used_mib": 865.0,
+            "v_peak_mib": 865.0
           },
           {
             "seq_len": 8192,
@@ -72,8 +72,8 @@
             "analytic_kv_bytes": 201326592,
             "torch_peak_allocated_mib": 639.39,
             "torch_peak_reserved_mib": 716.0,
-            "nvidia_smi_used_mib": 1021.0,
-            "v_peak_mib": 1021.0
+            "nvidia_smi_used_mib": 985.0,
+            "v_peak_mib": 985.0
           }
         ]
       },
@@ -81,24 +81,24 @@
         "prompt_len": 512,
         "decode_len": 256,
         "runs": 3,
-        "ttft_ms": 130.89,
-        "decode_tok_per_s": 26.92,
+        "ttft_ms": 117.06,
+        "decode_tok_per_s": 32.18,
         "torch_peak_allocated_mib": 460.58,
-        "nvidia_smi_used_mib": 819.0,
-        "v_peak_mib": 819.0,
+        "nvidia_smi_used_mib": 785.0,
+        "v_peak_mib": 785.0,
         "telemetry_before": {
-          "temp_c": 87.0,
-          "graphics_clock_mhz": 1770.0,
-          "mem_clock_mhz": 6000.0,
-          "power_w": 44.49,
-          "mem_used_mib": 795.0
+          "temp_c": 55.0,
+          "graphics_clock_mhz": 300.0,
+          "mem_clock_mhz": 405.0,
+          "power_w": 2.85,
+          "mem_used_mib": 759.0
         },
         "telemetry_after": {
-          "temp_c": 76.0,
-          "graphics_clock_mhz": 900.0,
+          "temp_c": 65.0,
+          "graphics_clock_mhz": 1020.0,
           "mem_clock_mhz": 5000.0,
-          "power_w": 15.72,
-          "mem_used_mib": 819.0
+          "power_w": 13.55,
+          "mem_used_mib": 785.0
         },
         "throttling_suspected": false
       }
@@ -129,8 +129,8 @@
             "analytic_kv_bytes": 6291456,
             "torch_peak_allocated_mib": 252.53,
             "torch_peak_reserved_mib": 266.0,
-            "nvidia_smi_used_mib": 569.0,
-            "v_peak_mib": 569.0
+            "nvidia_smi_used_mib": 535.0,
+            "v_peak_mib": 535.0
           },
           {
             "seq_len": 2048,
@@ -139,8 +139,8 @@
             "analytic_kv_bytes": 25165824,
             "torch_peak_allocated_mib": 323.42,
             "torch_peak_reserved_mib": 430.0,
-            "nvidia_smi_used_mib": 733.0,
-            "v_peak_mib": 733.0
+            "nvidia_smi_used_mib": 699.0,
+            "v_peak_mib": 699.0
           },
           {
             "seq_len": 4096,
@@ -149,8 +149,8 @@
             "analytic_kv_bytes": 50331648,
             "torch_peak_allocated_mib": 419.81,
             "torch_peak_reserved_mib": 1052.0,
-            "nvidia_smi_used_mib": 1355.0,
-            "v_peak_mib": 1355.0
+            "nvidia_smi_used_mib": 1321.0,
+            "v_peak_mib": 1321.0
           },
           {
             "seq_len": 8192,
@@ -159,8 +159,8 @@
             "analytic_kv_bytes": 100663296,
             "torch_peak_allocated_mib": 607.84,
             "torch_peak_reserved_mib": 3466.0,
-            "nvidia_smi_used_mib": 3769.0,
-            "v_peak_mib": 3769.0
+            "nvidia_smi_used_mib": 3735.0,
+            "v_peak_mib": 3735.0
           }
         ]
       },
@@ -168,24 +168,24 @@
         "prompt_len": 512,
         "decode_len": 256,
         "runs": 3,
-        "ttft_ms": 211.22,
-        "decode_tok_per_s": 19.25,
+        "ttft_ms": 192.45,
+        "decode_tok_per_s": 20.33,
         "torch_peak_allocated_mib": 255.53,
-        "nvidia_smi_used_mib": 573.0,
-        "v_peak_mib": 573.0,
+        "nvidia_smi_used_mib": 539.0,
+        "v_peak_mib": 539.0,
         "telemetry_before": {
-          "temp_c": 84.0,
-          "graphics_clock_mhz": 1785.0,
-          "mem_clock_mhz": 6000.0,
-          "power_w": 22.75,
-          "mem_used_mib": 537.0
+          "temp_c": 59.0,
+          "graphics_clock_mhz": 300.0,
+          "mem_clock_mhz": 405.0,
+          "power_w": 3.1,
+          "mem_used_mib": 503.0
         },
         "telemetry_after": {
-          "temp_c": 76.0,
-          "graphics_clock_mhz": 825.0,
+          "temp_c": 68.0,
+          "graphics_clock_mhz": 495.0,
           "mem_clock_mhz": 5000.0,
-          "power_w": 13.07,
-          "mem_used_mib": 573.0
+          "power_w": 14.36,
+          "mem_used_mib": 539.0
         },
         "throttling_suspected": false
       }
@@ -206,24 +206,24 @@
         "prompt_len": 512,
         "decode_len": 256,
         "runs": 3,
-        "ttft_ms": 299.78,
-        "decode_tok_per_s": 21.44,
-        "torch_peak_allocated_mib": 373.25,
-        "nvidia_smi_used_mib": 1565.0,
-        "v_peak_mib": 1565.0,
+        "ttft_ms": 217.3,
+        "decode_tok_per_s": 22.65,
+        "torch_peak_allocated_mib": 145.36,
+        "nvidia_smi_used_mib": 435.0,
+        "v_peak_mib": 435.0,
         "telemetry_before": {
-          "temp_c": 72.0,
-          "graphics_clock_mhz": 1440.0,
-          "mem_clock_mhz": 6000.0,
-          "power_w": 27.13,
-          "mem_used_mib": 1311.0
+          "temp_c": 61.0,
+          "graphics_clock_mhz": 300.0,
+          "mem_clock_mhz": 405.0,
+          "power_w": 5.18,
+          "mem_used_mib": 389.0
         },
         "telemetry_after": {
-          "temp_c": 71.0,
+          "temp_c": 67.0,
           "graphics_clock_mhz": 780.0,
           "mem_clock_mhz": 810.0,
-          "power_w": 10.42,
-          "mem_used_mib": 1565.0
+          "power_w": 9.21,
+          "mem_used_mib": 435.0
         },
         "throttling_suspected": false
       }
@@ -254,8 +254,8 @@
             "analytic_kv_bytes": 12582912,
             "torch_peak_allocated_mib": 454.58,
             "torch_peak_reserved_mib": 488.0,
-            "nvidia_smi_used_mib": 789.0,
-            "v_peak_mib": 789.0
+            "nvidia_smi_used_mib": 757.0,
+            "v_peak_mib": 757.0
           },
           {
             "seq_len": 2048,
@@ -264,8 +264,8 @@
             "analytic_kv_bytes": 50331648,
             "torch_peak_allocated_mib": 496.59,
             "torch_peak_reserved_mib": 534.0,
-            "nvidia_smi_used_mib": 835.0,
-            "v_peak_mib": 835.0
+            "nvidia_smi_used_mib": 803.0,
+            "v_peak_mib": 803.0
           },
           {
             "seq_len": 4096,
@@ -274,8 +274,8 @@
             "analytic_kv_bytes": 100663296,
             "torch_peak_allocated_mib": 538.61,
             "torch_peak_reserved_mib": 596.0,
-            "nvidia_smi_used_mib": 897.0,
-            "v_peak_mib": 897.0
+            "nvidia_smi_used_mib": 865.0,
+            "v_peak_mib": 865.0
           },
           {
             "seq_len": 8192,
@@ -284,8 +284,8 @@
             "analytic_kv_bytes": 201326592,
             "torch_peak_allocated_mib": 639.39,
             "torch_peak_reserved_mib": 696.0,
-            "nvidia_smi_used_mib": 997.0,
-            "v_peak_mib": 997.0
+            "nvidia_smi_used_mib": 965.0,
+            "v_peak_mib": 965.0
           }
         ]
       },
@@ -293,24 +293,24 @@
         "prompt_len": 512,
         "decode_len": 256,
         "runs": 3,
-        "ttft_ms": 128.82,
-        "decode_tok_per_s": 28.51,
+        "ttft_ms": 124.48,
+        "decode_tok_per_s": 29.31,
         "torch_peak_allocated_mib": 460.58,
-        "nvidia_smi_used_mib": 797.0,
-        "v_peak_mib": 797.0,
+        "nvidia_smi_used_mib": 765.0,
+        "v_peak_mib": 765.0,
         "telemetry_before": {
-          "temp_c": 82.0,
-          "graphics_clock_mhz": 1785.0,
-          "mem_clock_mhz": 6000.0,
-          "power_w": 39.26,
-          "mem_used_mib": 771.0
+          "temp_c": 60.0,
+          "graphics_clock_mhz": 300.0,
+          "mem_clock_mhz": 405.0,
+          "power_w": 3.06,
+          "mem_used_mib": 739.0
         },
         "telemetry_after": {
-          "temp_c": 74.0,
-          "graphics_clock_mhz": 900.0,
+          "temp_c": 68.0,
+          "graphics_clock_mhz": 975.0,
           "mem_clock_mhz": 5000.0,
-          "power_w": 14.52,
-          "mem_used_mib": 797.0
+          "power_w": 14.14,
+          "mem_used_mib": 765.0
         },
         "throttling_suspected": false
       }
@@ -341,8 +341,8 @@
             "analytic_kv_bytes": 6291456,
             "torch_peak_allocated_mib": 252.53,
             "torch_peak_reserved_mib": 266.0,
-            "nvidia_smi_used_mib": 565.0,
-            "v_peak_mib": 565.0
+            "nvidia_smi_used_mib": 535.0,
+            "v_peak_mib": 535.0
           },
           {
             "seq_len": 2048,
@@ -351,8 +351,8 @@
             "analytic_kv_bytes": 25165824,
             "torch_peak_allocated_mib": 323.42,
             "torch_peak_reserved_mib": 430.0,
-            "nvidia_smi_used_mib": 729.0,
-            "v_peak_mib": 729.0
+            "nvidia_smi_used_mib": 699.0,
+            "v_peak_mib": 699.0
           },
           {
             "seq_len": 4096,
@@ -361,8 +361,8 @@
             "analytic_kv_bytes": 50331648,
             "torch_peak_allocated_mib": 419.81,
             "torch_peak_reserved_mib": 1052.0,
-            "nvidia_smi_used_mib": 1351.0,
-            "v_peak_mib": 1351.0
+            "nvidia_smi_used_mib": 1321.0,
+            "v_peak_mib": 1321.0
           },
           {
             "seq_len": 8192,
@@ -371,8 +371,8 @@
             "analytic_kv_bytes": 100663296,
             "torch_peak_allocated_mib": 607.84,
             "torch_peak_reserved_mib": 3466.0,
-            "nvidia_smi_used_mib": 3765.0,
-            "v_peak_mib": 3765.0
+            "nvidia_smi_used_mib": 3735.0,
+            "v_peak_mib": 3735.0
           }
         ]
       },
@@ -380,24 +380,24 @@
         "prompt_len": 512,
         "decode_len": 256,
         "runs": 3,
-        "ttft_ms": 185.53,
-        "decode_tok_per_s": 19.48,
+        "ttft_ms": 182.32,
+        "decode_tok_per_s": 18.68,
         "torch_peak_allocated_mib": 255.53,
-        "nvidia_smi_used_mib": 571.0,
-        "v_peak_mib": 571.0,
+        "nvidia_smi_used_mib": 539.0,
+        "v_peak_mib": 539.0,
         "telemetry_before": {
-          "temp_c": 84.0,
-          "graphics_clock_mhz": 1800.0,
-          "mem_clock_mhz": 6000.0,
-          "power_w": 36.4,
-          "mem_used_mib": 533.0
+          "temp_c": 61.0,
+          "graphics_clock_mhz": 300.0,
+          "mem_clock_mhz": 405.0,
+          "power_w": 3.31,
+          "mem_used_mib": 503.0
         },
         "telemetry_after": {
-          "temp_c": 74.0,
-          "graphics_clock_mhz": 570.0,
-          "mem_clock_mhz": 5000.0,
-          "power_w": 12.39,
-          "mem_used_mib": 571.0
+          "temp_c": 71.0,
+          "graphics_clock_mhz": 1350.0,
+          "mem_clock_mhz": 6120.0,
+          "power_w": 16.48,
+          "mem_used_mib": 539.0
         },
         "throttling_suspected": false
       }
@@ -418,24 +418,24 @@
         "prompt_len": 512,
         "decode_len": 256,
         "runs": 3,
-        "ttft_ms": 237.45,
-        "decode_tok_per_s": 22.45,
+        "ttft_ms": 337.23,
+        "decode_tok_per_s": 22.23,
         "torch_peak_allocated_mib": 145.36,
-        "nvidia_smi_used_mib": 1309.0,
-        "v_peak_mib": 1309.0,
+        "nvidia_smi_used_mib": 435.0,
+        "v_peak_mib": 435.0,
         "telemetry_before": {
-          "temp_c": 72.0,
-          "graphics_clock_mhz": 1830.0,
-          "mem_clock_mhz": 6000.0,
-          "power_w": 31.04,
-          "mem_used_mib": 1309.0
+          "temp_c": 63.0,
+          "graphics_clock_mhz": 330.0,
+          "mem_clock_mhz": 405.0,
+          "power_w": 5.11,
+          "mem_used_mib": 389.0
         },
         "telemetry_after": {
-          "temp_c": 70.0,
-          "graphics_clock_mhz": 840.0,
+          "temp_c": 68.0,
+          "graphics_clock_mhz": 885.0,
           "mem_clock_mhz": 810.0,
-          "power_w": 9.77,
-          "mem_used_mib": 1309.0
+          "power_w": 10.23,
+          "mem_used_mib": 435.0
         },
         "throttling_suspected": false
       }

@@ -1,0 +1,392 @@
+{
+  "weights_status": "trained_ema_final",
+  "batch_size": 1,
+  "device": "NVIDIA GeForce GTX 1650 Ti",
+  "elapsed_s": 389.64,
+  "cooldown_s": 15.0,
+  "max_start_temp_c": 64.0,
+  "peak_nvidia_smi_used_mib": 485.0,
+  "within_3_5_gib_ceiling": true,
+  "any_throttling_suspected": false,
+  "initial_telemetry": {
+    "temp_c": 70.0,
+    "graphics_clock_mhz": 930.0,
+    "mem_clock_mhz": 5000.0,
+    "power_w": 12.8,
+    "mem_used_mib": 187.0
+  },
+  "entries": [
+    {
+      "arm": "arm4_hero_dualspine",
+      "mode": "fp32",
+      "engram_backend": "mapped_uva_fp16",
+      "overlap_stream": false,
+      "params": {
+        "gpu_active_params": 62934016,
+        "gpu_total_params": 62934016,
+        "host_ram_offloaded_params": 134262656,
+        "gpu_engram_proj_params": 791808,
+        "total_unique_params": 197196672
+      },
+      "engram_host_ram_mib": 256.09,
+      "kv_scaling": {
+        "kv_dtype": "float32",
+        "analytic_kv_bytes_per_tok": 12288,
+        "empirical_kv_bytes_per_tok": 12288.0,
+        "empirical_peak_alloc_slope_bytes_per_tok": 15248.4,
+        "slope_error_pct": 0.0,
+        "points": [
+          {
+            "seq_len": 512,
+            "actual_kv_bytes": 7864320,
+            "actual_kv_mib": 7.5,
+            "analytic_kv_bytes": 7864320,
+            "torch_peak_allocated_mib": 270.17,
+            "torch_peak_reserved_mib": 296.0,
+            "nvidia_smi_used_mib": 449.0,
+            "v_peak_mib": 449.0
+          },
+          {
+            "seq_len": 2048,
+            "actual_kv_bytes": 26738688,
+            "actual_kv_mib": 25.5,
+            "analytic_kv_bytes": 26738688,
+            "torch_peak_allocated_mib": 293.3,
+            "torch_peak_reserved_mib": 310.0,
+            "nvidia_smi_used_mib": 463.0,
+            "v_peak_mib": 463.0
+          },
+          {
+            "seq_len": 4096,
+            "actual_kv_bytes": 51904512,
+            "actual_kv_mib": 49.5,
+            "analytic_kv_bytes": 51904512,
+            "torch_peak_allocated_mib": 319.48,
+            "torch_peak_reserved_mib": 350.0,
+            "nvidia_smi_used_mib": 503.0,
+            "v_peak_mib": 503.0
+          },
+          {
+            "seq_len": 8192,
+            "actual_kv_bytes": 102236160,
+            "actual_kv_mib": 97.5,
+            "analytic_kv_bytes": 102236160,
+            "torch_peak_allocated_mib": 381.85,
+            "torch_peak_reserved_mib": 430.0,
+            "nvidia_smi_used_mib": 583.0,
+            "v_peak_mib": 583.0
+          }
+        ]
+      },
+      "throughput": {
+        "prompt_len": 512,
+        "decode_len": 256,
+        "runs": 3,
+        "ttft_ms": 150.36,
+        "decode_tok_per_s": 26.52,
+        "torch_peak_allocated_mib": 273.17,
+        "nvidia_smi_used_mib": 453.0,
+        "v_peak_mib": 453.0,
+        "telemetry_before": {
+          "temp_c": 59.0,
+          "graphics_clock_mhz": 300.0,
+          "mem_clock_mhz": 405.0,
+          "power_w": 3.42,
+          "mem_used_mib": 433.0
+        },
+        "telemetry_after": {
+          "temp_c": 68.0,
+          "graphics_clock_mhz": 975.0,
+          "mem_clock_mhz": 5000.0,
+          "power_w": 14.96,
+          "mem_used_mib": 453.0
+        },
+        "throttling_suspected": false
+      }
+    },
+    {
+      "arm": "arm4_hero_dualspine",
+      "mode": "bf16",
+      "engram_backend": "mapped_uva_fp16",
+      "overlap_stream": false,
+      "params": {
+        "gpu_active_params": 62934016,
+        "gpu_total_params": 62934016,
+        "host_ram_offloaded_params": 134262656,
+        "gpu_engram_proj_params": 791808,
+        "total_unique_params": 197196672
+      },
+      "engram_host_ram_mib": 256.09,
+      "kv_scaling": {
+        "kv_dtype": "bfloat16",
+        "analytic_kv_bytes_per_tok": 6144,
+        "empirical_kv_bytes_per_tok": 6144.0,
+        "empirical_peak_alloc_slope_bytes_per_tok": 43327.87,
+        "slope_error_pct": 0.0,
+        "points": [
+          {
+            "seq_len": 512,
+            "actual_kv_bytes": 3932160,
+            "actual_kv_mib": 3.75,
+            "analytic_kv_bytes": 3932160,
+            "torch_peak_allocated_mib": 169.34,
+            "torch_peak_reserved_mib": 188.0,
+            "nvidia_smi_used_mib": 343.0,
+            "v_peak_mib": 343.0
+          },
+          {
+            "seq_len": 2048,
+            "actual_kv_bytes": 13369344,
+            "actual_kv_mib": 12.75,
+            "analytic_kv_bytes": 13369344,
+            "torch_peak_allocated_mib": 232.23,
+            "torch_peak_reserved_mib": 430.0,
+            "nvidia_smi_used_mib": 585.0,
+            "v_peak_mib": 585.0
+          },
+          {
+            "seq_len": 4096,
+            "actual_kv_bytes": 25952256,
+            "actual_kv_mib": 24.75,
+            "analytic_kv_bytes": 25952256,
+            "torch_peak_allocated_mib": 316.9,
+            "torch_peak_reserved_mib": 1100.0,
+            "nvidia_smi_used_mib": 1255.0,
+            "v_peak_mib": 1255.0
+          },
+          {
+            "seq_len": 8192,
+            "actual_kv_bytes": 51118080,
+            "actual_kv_mib": 48.75,
+            "analytic_kv_bytes": 51118080,
+            "torch_peak_allocated_mib": 486.69,
+            "torch_peak_reserved_mib": 3664.0,
+            "nvidia_smi_used_mib": 3819.0,
+            "v_peak_mib": 3819.0
+          }
+        ]
+      },
+      "throughput": {
+        "prompt_len": 512,
+        "decode_len": 256,
+        "runs": 3,
+        "ttft_ms": 212.21,
+        "decode_tok_per_s": 17.73,
+        "torch_peak_allocated_mib": 170.84,
+        "nvidia_smi_used_mib": 345.0,
+        "v_peak_mib": 345.0,
+        "telemetry_before": {
+          "temp_c": 62.0,
+          "graphics_clock_mhz": 300.0,
+          "mem_clock_mhz": 405.0,
+          "power_w": 3.22,
+          "mem_used_mib": 307.0
+        },
+        "telemetry_after": {
+          "temp_c": 70.0,
+          "graphics_clock_mhz": 540.0,
+          "mem_clock_mhz": 5000.0,
+          "power_w": 14.53,
+          "mem_used_mib": 345.0
+        },
+        "throttling_suspected": false
+      }
+    },
+    {
+      "arm": "arm4_hero_dualspine",
+      "mode": "triton_w4",
+      "engram_backend": "mapped_uva_fp16",
+      "overlap_stream": false,
+      "params": {
+        "gpu_active_params": 62934016,
+        "gpu_total_params": 62934016,
+        "host_ram_offloaded_params": 134262656,
+        "gpu_engram_proj_params": 791808,
+        "total_unique_params": 197196672
+      },
+      "engram_host_ram_mib": 256.09,
+      "throughput": {
+        "prompt_len": 512,
+        "decode_len": 256,
+        "runs": 3,
+        "ttft_ms": 261.91,
+        "decode_tok_per_s": 19.85,
+        "torch_peak_allocated_mib": 119.47,
+        "nvidia_smi_used_mib": 291.0,
+        "v_peak_mib": 291.0,
+        "telemetry_before": {
+          "temp_c": 63.0,
+          "graphics_clock_mhz": 330.0,
+          "mem_clock_mhz": 405.0,
+          "power_w": 4.71,
+          "mem_used_mib": 251.0
+        },
+        "telemetry_after": {
+          "temp_c": 68.0,
+          "graphics_clock_mhz": 930.0,
+          "mem_clock_mhz": 810.0,
+          "power_w": 10.04,
+          "mem_used_mib": 291.0
+        },
+        "throttling_suspected": false
+      }
+    },
+    {
+      "arm": "arm4_hero_dualspine",
+      "mode": "fp32_mapped_uva_fp16_ovl",
+      "engram_backend": "mapped_uva_fp16",
+      "overlap_stream": true,
+      "params": {
+        "gpu_active_params": 62934016,
+        "gpu_total_params": 62934016,
+        "host_ram_offloaded_params": 134262656,
+        "gpu_engram_proj_params": 791808,
+        "total_unique_params": 197196672
+      },
+      "engram_host_ram_mib": 256.09,
+      "throughput": {
+        "prompt_len": 512,
+        "decode_len": 256,
+        "runs": 3,
+        "ttft_ms": 148.11,
+        "decode_tok_per_s": 26.85,
+        "torch_peak_allocated_mib": 273.17,
+        "nvidia_smi_used_mib": 469.0,
+        "v_peak_mib": 469.0,
+        "telemetry_before": {
+          "temp_c": 63.0,
+          "graphics_clock_mhz": 405.0,
+          "mem_clock_mhz": 405.0,
+          "power_w": 5.34,
+          "mem_used_mib": 447.0
+        },
+        "telemetry_after": {
+          "temp_c": 70.0,
+          "graphics_clock_mhz": 915.0,
+          "mem_clock_mhz": 5000.0,
+          "power_w": 13.22,
+          "mem_used_mib": 469.0
+        },
+        "throttling_suspected": false
+      }
+    },
+    {
+      "arm": "arm4_hero_dualspine",
+      "mode": "fp32_pinned_h2d_fp16",
+      "engram_backend": "pinned_h2d_fp16",
+      "overlap_stream": false,
+      "params": {
+        "gpu_active_params": 62934016,
+        "gpu_total_params": 62934016,
+        "host_ram_offloaded_params": 134262656,
+        "gpu_engram_proj_params": 791808,
+        "total_unique_params": 197196672
+      },
+      "engram_host_ram_mib": 256.09,
+      "throughput": {
+        "prompt_len": 512,
+        "decode_len": 256,
+        "runs": 3,
+        "ttft_ms": 150.7,
+        "decode_tok_per_s": 26.67,
+        "torch_peak_allocated_mib": 273.42,
+        "nvidia_smi_used_mib": 467.0,
+        "v_peak_mib": 467.0,
+        "telemetry_before": {
+          "temp_c": 63.0,
+          "graphics_clock_mhz": 330.0,
+          "mem_clock_mhz": 405.0,
+          "power_w": 5.55,
+          "mem_used_mib": 447.0
+        },
+        "telemetry_after": {
+          "temp_c": 71.0,
+          "graphics_clock_mhz": 900.0,
+          "mem_clock_mhz": 5000.0,
+          "power_w": 13.59,
+          "mem_used_mib": 467.0
+        },
+        "throttling_suspected": false
+      }
+    },
+    {
+      "arm": "arm4_hero_dualspine",
+      "mode": "fp32_pinned_h2d_int8",
+      "engram_backend": "pinned_h2d_int8",
+      "overlap_stream": false,
+      "params": {
+        "gpu_active_params": 62934016,
+        "gpu_total_params": 62934016,
+        "host_ram_offloaded_params": 134262656,
+        "gpu_engram_proj_params": 791808,
+        "total_unique_params": 197196672
+      },
+      "engram_host_ram_mib": 136.05,
+      "throughput": {
+        "prompt_len": 512,
+        "decode_len": 256,
+        "runs": 3,
+        "ttft_ms": 150.74,
+        "decode_tok_per_s": 25.54,
+        "torch_peak_allocated_mib": 273.3,
+        "nvidia_smi_used_mib": 467.0,
+        "v_peak_mib": 467.0,
+        "telemetry_before": {
+          "temp_c": 63.0,
+          "graphics_clock_mhz": 405.0,
+          "mem_clock_mhz": 405.0,
+          "power_w": 5.25,
+          "mem_used_mib": 447.0
+        },
+        "telemetry_after": {
+          "temp_c": 70.0,
+          "graphics_clock_mhz": 915.0,
+          "mem_clock_mhz": 5000.0,
+          "power_w": 14.54,
+          "mem_used_mib": 467.0
+        },
+        "throttling_suspected": false
+      }
+    },
+    {
+      "arm": "arm4_hero_dualspine",
+      "mode": "fp32_gaterq",
+      "engram_backend": "gaterq",
+      "overlap_stream": false,
+      "params": {
+        "gpu_active_params": 62934016,
+        "gpu_total_params": 62934016,
+        "host_ram_offloaded_params": 134262656,
+        "gpu_engram_proj_params": 791808,
+        "total_unique_params": 197196672
+      },
+      "engram_host_ram_mib": 136.05,
+      "gaterq_vram_mib": 24.01,
+      "throughput": {
+        "prompt_len": 512,
+        "decode_len": 256,
+        "runs": 3,
+        "ttft_ms": 154.1,
+        "decode_tok_per_s": 26.32,
+        "torch_peak_allocated_mib": 297.29,
+        "nvidia_smi_used_mib": 485.0,
+        "v_peak_mib": 485.0,
+        "telemetry_before": {
+          "temp_c": 63.0,
+          "graphics_clock_mhz": 405.0,
+          "mem_clock_mhz": 405.0,
+          "power_w": 5.19,
+          "mem_used_mib": 465.0
+        },
+        "telemetry_after": {
+          "temp_c": 70.0,
+          "graphics_clock_mhz": 930.0,
+          "mem_clock_mhz": 5000.0,
+          "power_w": 14.35,
+          "mem_used_mib": 485.0
+        },
+        "throttling_suspected": false
+      }
+    }
+  ]
+}

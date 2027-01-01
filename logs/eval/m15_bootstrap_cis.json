@@ -1,0 +1,473 @@
+{
+  "bootstrap": {
+    "B": 2000,
+    "seed": 42,
+    "ci": "percentile [2.5%, 97.5%]"
+  },
+  "sources": {
+    "fineweb_val_bpb": "hf://datasets/HuggingFaceFW/fineweb-edu@87f09149ef4734204d70ed1d046ddc9ca3f2b8f9/sample/10BT/013_00000.parquet (64 deterministic 512-tok chunks, FP32)",
+    "popqa": "artifacts/eval_cache/popqa_1000.jsonl (n=1,000, HF=500, LT=500)",
+    "needle_n100": "stratified 20/len x {512,1024,2048,4096,8192}, seed=1234, dist>128",
+    "needle_n1000_em_analytical": "two-proportion binomial 95% CI from M13 n=1,000 EM",
+    "hellaswag_acc_norm_analytical": "analytical_binomial_from_n10042_aggregate"
+  },
+  "per_arm": {
+    "arm0_dense_adamw": {
+      "fineweb_val_bpb_64chunks": 0.999518,
+      "hellaswag_acc_norm_se": 0.004586,
+      "factual_em_se": 0.049183,
+      "manipulation_em_se": 0.009302
+    },
+    "arm1_dense_muon": {
+      "fineweb_val_bpb_64chunks": 0.97667,
+      "hellaswag_acc_norm_se": 0.004647,
+      "factual_em_se": 0.04828,
+      "manipulation_em_se": 0.016523
+    },
+    "arm2_loop_lpt": {
+      "fineweb_val_bpb_64chunks": 1.000415,
+      "hellaswag_acc_norm_se": 0.004597,
+      "factual_em_se": 0.048539,
+      "manipulation_em_se": 0.009849
+    },
+    "arm3_dense_engram": {
+      "fineweb_val_bpb_64chunks": 0.957957,
+      "hellaswag_acc_norm_se": 0.004683,
+      "factual_em_se": 0.048775,
+      "manipulation_em_se": 0.01505
+    },
+    "arm4_hero_dualspine": {
+      "fineweb_val_bpb_64chunks": 0.978945,
+      "hellaswag_acc_norm_se": 0.004644,
+      "factual_em_se": 0.049639,
+      "manipulation_em_se": 0.009849
+    }
+  },
+  "pairs": {
+    "arm1_dense_muon__vs__arm0_dense_adamw": {
+      "description": "Arm 1 - Arm 0 (Polar5 vs AdamW)",
+      "arm_a": "arm1_dense_muon",
+      "arm_b": "arm0_dense_adamw",
+      "fineweb_val_bpb": {
+        "n_chunks": 64,
+        "bpb_a": 0.97667,
+        "bpb_b": 0.999518,
+        "delta": -0.022848,
+        "se": 0.00145,
+        "ci_lo": -0.025729,
+        "ci_hi": -0.019978,
+        "stat_tie": false
+      },
+      "popqa_high_freq_lp": {
+        "n": 500,
+        "mean_a": -13.770247,
+        "mean_b": -14.302156,
+        "delta": 0.531909,
+        "se": 0.082439,
+        "ci_lo": 0.369107,
+        "ci_hi": 0.692743,
+        "stat_tie": false
+      },
+      "popqa_long_tail_lp": {
+        "n": 500,
+        "mean_a": -16.056322,
+        "mean_b": -15.775996,
+        "delta": -0.280326,
+        "se": 0.068214,
+        "ci_lo": -0.406281,
+        "ci_hi": -0.147353,
+        "stat_tie": false
+      },
+      "popqa_overall_lp": {
+        "n": 1000,
+        "mean_a": -14.913285,
+        "mean_b": -15.039076,
+        "delta": 0.125791,
+        "se": 0.054782,
+        "ci_lo": 0.017521,
+        "ci_hi": 0.234711,
+        "stat_tie": false
+      },
+      "needle_n100_lp": {
+        "n": 100,
+        "mean_a": -0.599863,
+        "mean_b": -0.665424,
+        "delta": 0.065561,
+        "se": 0.034029,
+        "ci_lo": -7.6e-05,
+        "ci_hi": 0.132049,
+        "stat_tie": true
+      },
+      "needle_n100_em": {
+        "n": 100,
+        "mean_a": 1.0,
+        "mean_b": 1.0,
+        "delta": 0.0,
+        "se": 0.0,
+        "ci_lo": 0.0,
+        "ci_hi": 0.0,
+        "stat_tie": true
+      },
+      "needle_n1000_em_analytical": {
+        "n": 1000,
+        "a": 1.0,
+        "b": 0.993,
+        "delta": 0.007,
+        "se": 0.002636,
+        "ci_lo": 0.001833,
+        "ci_hi": 0.012167,
+        "stat_tie": false
+      },
+      "hellaswag_acc_norm_analytical": {
+        "n": 10042,
+        "a": 0.318064,
+        "b": 0.302928,
+        "delta": 0.015136,
+        "se": 0.006529,
+        "ci_lo": 0.002339,
+        "ci_hi": 0.027933,
+        "stat_tie": false
+      }
+    },
+    "arm2_loop_lpt__vs__arm0_dense_adamw": {
+      "description": "Arm 2 - Arm 0 (Loop-\u03bcP vs Dense AdamW)",
+      "arm_a": "arm2_loop_lpt",
+      "arm_b": "arm0_dense_adamw",
+      "fineweb_val_bpb": {
+        "n_chunks": 64,
+        "bpb_a": 1.000415,
+        "bpb_b": 0.999518,
+        "delta": 0.000897,
+        "se": 0.001466,
+        "ci_lo": -0.002,
+        "ci_hi": 0.003907,
+        "stat_tie": true
+      },
+      "popqa_high_freq_lp": {
+        "n": 500,
+        "mean_a": -14.741438,
+        "mean_b": -14.302156,
+        "delta": -0.439281,
+        "se": 0.078232,
+        "ci_lo": -0.588283,
+        "ci_hi": -0.280816,
+        "stat_tie": false
+      },
+      "popqa_long_tail_lp": {
+        "n": 500,
+        "mean_a": -16.401141,
+        "mean_b": -15.775996,
+        "delta": -0.625146,
+        "se": 0.076561,
+        "ci_lo": -0.775134,
+        "ci_hi": -0.481951,
+        "stat_tie": false
+      },
+      "popqa_overall_lp": {
+        "n": 1000,
+        "mean_a": -15.571289,
+        "mean_b": -15.039076,
+        "delta": -0.532214,
+        "se": 0.057068,
+        "ci_lo": -0.647685,
+        "ci_hi": -0.424549,
+        "stat_tie": false
+      },
+      "needle_n100_lp": {
+        "n": 100,
+        "mean_a": -0.59073,
+        "mean_b": -0.665424,
+        "delta": 0.074694,
+        "se": 0.040067,
+        "ci_lo": -0.006439,
+        "ci_hi": 0.152807,
+        "stat_tie": true
+      },
+      "needle_n100_em": {
+        "n": 100,
+        "mean_a": 0.99,
+        "mean_b": 1.0,
+        "delta": -0.01,
+        "se": 0.009533,
+        "ci_lo": -0.03,
+        "ci_hi": 0.0,
+        "stat_tie": true
+      },
+      "needle_n1000_em_analytical": {
+        "n": 1000,
+        "a": 0.997,
+        "b": 0.993,
+        "delta": 0.004,
+        "se": 0.003153,
+        "ci_lo": -0.00218,
+        "ci_hi": 0.01018,
+        "stat_tie": true
+      },
+      "hellaswag_acc_norm_analytical": {
+        "n": 10042,
+        "a": 0.305616,
+        "b": 0.302928,
+        "delta": 0.002688,
+        "se": 0.006493,
+        "ci_lo": -0.010039,
+        "ci_hi": 0.015415,
+        "stat_tie": true
+      }
+    },
+    "arm3_dense_engram__vs__arm1_dense_muon": {
+      "description": "Arm 3 - Arm 1 (Engram on Dense)",
+      "arm_a": "arm3_dense_engram",
+      "arm_b": "arm1_dense_muon",
+      "fineweb_val_bpb": {
+        "n_chunks": 64,
+        "bpb_a": 0.957957,
+        "bpb_b": 0.97667,
+        "delta": -0.018713,
+        "se": 0.001543,
+        "ci_lo": -0.021723,
+        "ci_hi": -0.015743,
+        "stat_tie": false
+      },
+      "popqa_high_freq_lp": {
+        "n": 500,
+        "mean_a": -13.543008,
+        "mean_b": -13.770247,
+        "delta": 0.227239,
+        "se": 0.105681,
+        "ci_lo": 0.029548,
+        "ci_hi": 0.444639,
+        "stat_tie": false
+      },
+      "popqa_long_tail_lp": {
+        "n": 500,
+        "mean_a": -15.251861,
+        "mean_b": -16.056322,
+        "delta": 0.804461,
+        "se": 0.075274,
+        "ci_lo": 0.662366,
+        "ci_hi": 0.958883,
+        "stat_tie": false
+      },
+      "popqa_overall_lp": {
+        "n": 1000,
+        "mean_a": -14.397435,
+        "mean_b": -14.913285,
+        "delta": 0.51585,
+        "se": 0.064251,
+        "ci_lo": 0.38987,
+        "ci_hi": 0.642799,
+        "stat_tie": false
+      },
+      "needle_n100_lp": {
+        "n": 100,
+        "mean_a": -0.730988,
+        "mean_b": -0.599863,
+        "delta": -0.131125,
+        "se": 0.039518,
+        "ci_lo": -0.208433,
+        "ci_hi": -0.053092,
+        "stat_tie": false
+      },
+      "needle_n100_em": {
+        "n": 100,
+        "mean_a": 1.0,
+        "mean_b": 1.0,
+        "delta": 0.0,
+        "se": 0.0,
+        "ci_lo": 0.0,
+        "ci_hi": 0.0,
+        "stat_tie": true
+      },
+      "needle_n1000_em_analytical": {
+        "n": 1000,
+        "a": 0.995,
+        "b": 1.0,
+        "delta": -0.005,
+        "se": 0.00223,
+        "ci_lo": -0.009372,
+        "ci_hi": -0.000628,
+        "stat_tie": false
+      },
+      "hellaswag_acc_norm_analytical": {
+        "n": 10042,
+        "a": 0.327524,
+        "b": 0.318064,
+        "delta": 0.00946,
+        "se": 0.006598,
+        "ci_lo": -0.003472,
+        "ci_hi": 0.022392,
+        "stat_tie": true
+      }
+    },
+    "arm4_hero_dualspine__vs__arm2_loop_lpt": {
+      "description": "Arm 4 - Arm 2 (Engram on Loop-\u03bcP)",
+      "arm_a": "arm4_hero_dualspine",
+      "arm_b": "arm2_loop_lpt",
+      "fineweb_val_bpb": {
+        "n_chunks": 64,
+        "bpb_a": 0.978945,
+        "bpb_b": 1.000415,
+        "delta": -0.02147,
+        "se": 0.001557,
+        "ci_lo": -0.024477,
+        "ci_hi": -0.018514,
+        "stat_tie": false
+      },
+      "popqa_high_freq_lp": {
+        "n": 500,
+        "mean_a": -13.514449,
+        "mean_b": -14.741438,
+        "delta": 1.226988,
+        "se": 0.113613,
+        "ci_lo": 1.006839,
+        "ci_hi": 1.460069,
+        "stat_tie": false
+      },
+      "popqa_long_tail_lp": {
+        "n": 500,
+        "mean_a": -15.737432,
+        "mean_b": -16.401141,
+        "delta": 0.66371,
+        "se": 0.08319,
+        "ci_lo": 0.503177,
+        "ci_hi": 0.826996,
+        "stat_tie": false
+      },
+      "popqa_overall_lp": {
+        "n": 1000,
+        "mean_a": -14.62594,
+        "mean_b": -15.571289,
+        "delta": 0.945349,
+        "se": 0.069326,
+        "ci_lo": 0.813507,
+        "ci_hi": 1.077751,
+        "stat_tie": false
+      },
+      "needle_n100_lp": {
+        "n": 100,
+        "mean_a": -0.968373,
+        "mean_b": -0.59073,
+        "delta": -0.377644,
+        "se": 0.046694,
+        "ci_lo": -0.471143,
+        "ci_hi": -0.286723,
+        "stat_tie": false
+      },
+      "needle_n100_em": {
+        "n": 100,
+        "mean_a": 1.0,
+        "mean_b": 0.99,
+        "delta": 0.01,
+        "se": 0.009741,
+        "ci_lo": 0.0,
+        "ci_hi": 0.03,
+        "stat_tie": true
+      },
+      "needle_n1000_em_analytical": {
+        "n": 1000,
+        "a": 0.995,
+        "b": 0.997,
+        "delta": -0.002,
+        "se": 0.002822,
+        "ci_lo": -0.007532,
+        "ci_hi": 0.003532,
+        "stat_tie": true
+      },
+      "hellaswag_acc_norm_analytical": {
+        "n": 10042,
+        "a": 0.317267,
+        "b": 0.305616,
+        "delta": 0.011651,
+        "se": 0.006535,
+        "ci_lo": -0.001157,
+        "ci_hi": 0.024459,
+        "stat_tie": true
+      }
+    },
+    "arm4_hero_dualspine__vs__arm1_dense_muon": {
+      "description": "Arm 4 - Arm 1 (Hero vs Dense Polar5)",
+      "arm_a": "arm4_hero_dualspine",
+      "arm_b": "arm1_dense_muon",
+      "fineweb_val_bpb": {
+        "n_chunks": 64,
+        "bpb_a": 0.978945,
+        "bpb_b": 0.97667,
+        "delta": 0.002275,
+        "se": 0.001419,
+        "ci_lo": -0.000461,
+        "ci_hi": 0.004946,
+        "stat_tie": true
+      },
+      "popqa_high_freq_lp": {
+        "n": 500,
+        "mean_a": -13.514449,
+        "mean_b": -13.770247,
+        "delta": 0.255798,
+        "se": 0.102563,
+        "ci_lo": 0.06191,
+        "ci_hi": 0.464049,
+        "stat_tie": false
+      },
+      "popqa_long_tail_lp": {
+        "n": 500,
+        "mean_a": -15.737432,
+        "mean_b": -16.056322,
+        "delta": 0.31889,
+        "se": 0.092166,
+        "ci_lo": 0.136854,
+        "ci_hi": 0.501649,
+        "stat_tie": false
+      },
+      "popqa_overall_lp": {
+        "n": 1000,
+        "mean_a": -14.62594,
+        "mean_b": -14.913285,
+        "delta": 0.287344,
+        "se": 0.068959,
+        "ci_lo": 0.150784,
+        "ci_hi": 0.418776,
+        "stat_tie": false
+      },
+      "needle_n100_lp": {
+        "n": 100,
+        "mean_a": -0.968373,
+        "mean_b": -0.599863,
+        "delta": -0.36851,
+        "se": 0.054916,
+        "ci_lo": -0.477716,
+        "ci_hi": -0.263131,
+        "stat_tie": false
+      },
+      "needle_n100_em": {
+        "n": 100,
+        "mean_a": 1.0,
+        "mean_b": 1.0,
+        "delta": 0.0,
+        "se": 0.0,
+        "ci_lo": 0.0,
+        "ci_hi": 0.0,
+        "stat_tie": true
+      },
+      "needle_n1000_em_analytical": {
+        "n": 1000,
+        "a": 0.995,
+        "b": 1.0,
+        "delta": -0.005,
+        "se": 0.00223,
+        "ci_lo": -0.009372,
+        "ci_hi": -0.000628,
+        "stat_tie": false
+      },
+      "hellaswag_acc_norm_analytical": {
+        "n": 10042,
+        "a": 0.317267,
+        "b": 0.318064,
+        "delta": -0.000797,
+        "se": 0.00657,
+        "ci_lo": -0.013675,
+        "ci_hi": 0.012081,
+        "stat_tie": true
+      }
+    }
+  }
+}

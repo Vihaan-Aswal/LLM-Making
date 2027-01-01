@@ -64,9 +64,12 @@ def _profile_arm_mode(
     chunk_size: int,
     cooldown_s: float,
     max_start_temp_c: float | None,
+    poll_timeout_s: float = 180.0,
 ) -> dict[str, Any]:
     cleanup_cuda()
-    wait_for_cooldown(cooldown_s, max_start_temp_c=max_start_temp_c)
+    wait_for_cooldown(
+        cooldown_s, max_start_temp_c=max_start_temp_c, poll_timeout_s=poll_timeout_s
+    )
 
     model_cpu = model_builder()
     params = arm_param_summary(model_cpu)
@@ -101,6 +104,12 @@ def _profile_arm_mode(
             kv_dtype=kv_dtype,
             device="cuda",
             engram_offload=offload,
+        )
+        # Cool and clear allocator cache after 8K KV scaling so throughput starts cool & uniform.
+        torch.cuda.synchronize()
+        torch.cuda.empty_cache()
+        wait_for_cooldown(
+            cooldown_s, max_start_temp_c=max_start_temp_c, poll_timeout_s=poll_timeout_s
         )
 
     tp = measure_batch1_throughput(
@@ -157,6 +166,7 @@ def run_toy_smoke(
             chunk_size=64,
             cooldown_s=0.0,
             max_start_temp_c=None,
+            poll_timeout_s=0.0,
         ),
         _profile_arm_mode(
             "toy_hero",
@@ -172,6 +182,7 @@ def run_toy_smoke(
             chunk_size=64,
             cooldown_s=0.0,
             max_start_temp_c=None,
+            poll_timeout_s=0.0,
         ),
     ]
     report = {
@@ -404,6 +415,7 @@ def run_checkpoint_profile(
     out_path: str | Path,
     cooldown_s: float,
     max_start_temp_c: float | None,
+    poll_timeout_s: float = 180.0,
 ) -> dict[str, Any]:
     if not torch.cuda.is_available():
         raise SystemExit("CUDA unavailable — run on GTX 1650 Ti.")
@@ -437,6 +449,7 @@ def run_checkpoint_profile(
                 chunk_size=256,
                 cooldown_s=cooldown_s,
                 max_start_temp_c=max_start_temp_c,
+                poll_timeout_s=poll_timeout_s,
             )
         )
         entries.append(
@@ -454,6 +467,7 @@ def run_checkpoint_profile(
                 chunk_size=256,
                 cooldown_s=cooldown_s,
                 max_start_temp_c=max_start_temp_c,
+                poll_timeout_s=poll_timeout_s,
             )
         )
         entries.append(
@@ -471,6 +485,7 @@ def run_checkpoint_profile(
                 chunk_size=256,
                 cooldown_s=cooldown_s,
                 max_start_temp_c=max_start_temp_c,
+                poll_timeout_s=poll_timeout_s,
             )
         )
         if has_engram:
@@ -496,6 +511,7 @@ def run_checkpoint_profile(
                         chunk_size=256,
                         cooldown_s=cooldown_s,
                         max_start_temp_c=max_start_temp_c,
+                        poll_timeout_s=poll_timeout_s,
                     )
                 )
 
@@ -542,6 +558,7 @@ def main() -> None:
     parser.add_argument("--model", type=str, default="arm0_dense", help="Default preset name")
     parser.add_argument("--cooldown-s", type=float, default=10.0)
     parser.add_argument("--max-start-temp-c", type=float, default=72.0)
+    parser.add_argument("--poll-timeout-s", type=float, default=180.0)
     parser.add_argument(
         "--output", type=str, default=str(REPO_ROOT / "logs" / "stage1_sm75_profile.json")
     )
@@ -554,6 +571,7 @@ def main() -> None:
             out_path=args.output,
             cooldown_s=args.cooldown_s,
             max_start_temp_c=args.max_start_temp_c,
+            poll_timeout_s=args.poll_timeout_s,
         )
         return
     if args.toy_smoke:

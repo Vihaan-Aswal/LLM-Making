@@ -1,12 +1,14 @@
 # `CURRENT_STATE.md` — On-Demand Project Snapshot
 
 > Read only the matching section on demand; overwrite sections in-place (never append history) after milestone/config changes.
-> Updated: `2026-12-23` | Active HEAD before Wave 1: `987b996f33f949e672d451576df3ab8574532803`
+> Updated: `2027-01-01` | Active HEAD before Wave 1: `987b996f33f949e672d451576df3ab8574532803`
 
 ## 1. Active Gates & Repo Snapshot
 *When to read: starting a session or checking current test/billing/cloud status.*
-- **Gates:** `uv run ruff check src/ tests/ scripts/` & `ruff --select S src/stage2/` clean (`0` errors); `uv run pytest -m "not cloud" -q` (`116 passed`).
-- **Modal Month 1 Close:** `Metered Cost: $28.26` (`Ephemeral: $27.99`, `Volumes: $0.27`, `Egress: $0.00`), **`Billed Cost: $0.00`**, **`0` active apps**.
+- **Gates:** `uv run ruff check src/ tests/ scripts/` & `ruff --select S src/stage2/` clean (`0` errors); `uv run pytest -m "not cloud" -q` (`117 passed`).
+- **Modal Month 1 Close (`Modal H100 Serverless`):** `Metered Cost: $28.26` (`Ephemeral: $27.99`, `Volumes: $0.27`, `Egress: $0.00`), **`Billed Cost: $0.00`**, **`0` active apps**.
+- **Modal Dec 31 (`Modal H100 Serverless`):** `Arm 3` + `Arm 4 Hero` complete; `Metered Cost: $18.30` (`Ephemeral: $18.30`, `Egress: $0.00`), **`Billed Cost: $0.00`**, **`0` active apps**.
+- **Modal Jan 1 (`Modal H100 Serverless`):** `Arm 2` complete (`5/5` Stage 1 cloud runs done!); `Metered Cost: $8.89` (`Ephemeral: $8.89`, `Egress: $0.00`), **`Billed Cost: $0.00`**, **`$20.61`** left under `$29.50` cap (`$21.11` of `$30.00`), **`0` active apps**.
 - **Cloud Primary (M06-locked):** `H100 80GB SXM5` (`$4.7356/hr` all-in); `RTX PRO 6000` (`$3.8356/hr`) fallback.
 - **Safety:** Never modify `src/train/modal_common.py` (preserves cached image); never run `modal run`/`deploy` without human approval; never commit `OPTIMIZATION_AUDIT.md` or `artifacts/`.
 
@@ -18,19 +20,21 @@
 - **Training Envelope:** `mb_2k=32`, `mb_8k=8`, `precision=bf16`, `attn_backend=flex`, `ckpt_every=3000`, `spike_limit=50`, `spike_multiplier=10.0`, **`FULL_TIMEOUT_S=9000`**, **`max_job_usd=12.5`** (`arm2`–`arm4`; `arm0=9.0`, `arm1=10.5`).
 - **Pre-Month 2 Optimizations Landed:** `BlockMask.from_kv_blocks` (`168×` @ `8K`), `return_logits=False`, `ShapeBatchedMuon` (`25.39×` post-`polar5`), `SIGTERM` deferred-flag emergency ckpt, `M14` CPU W4 quant (`-506 MiB`), single-prefill Needle (`max_lp_diff=4.84e-7`, `9/9`).
 
-## 3. Month 1 Results & Month 2 Queue
-*When to read: planning Month 2 cloud runs or comparing Arm 0 vs. Arm 1.*
-- **`Arm 0` (`Dense AdamW 6e-4`, `111.7M`):** `ema_final val_bpb=0.963579`, `lambada_openai=92.51 / 0.2540`, `Needle=0.9930`, `Factual=0.4100`, `PopQA lp=-14.30/-15.78` (`HF/LT`), `SV eff_rank=345.43`, `M12 RTN ΔBPB=+0.0167 / GPTQ +0.0056`.
-- **`Arm 1` (`Dense Polar5 1.5e-3`, `111.7M`):** `ema_final val_bpb=0.940578` (`Δ=-0.023001`), `lambada_openai=64.27 / 0.2808`, `Needle=1.0000`, `Factual=0.3700`, `PopQA lp=-13.77/-16.06` (`HF/LT`), `SV eff_rank=410.68`, `M12 RTN ΔBPB=+0.0325 / GPTQ +0.0057`.
-- **`P7a` vs `P7b` (`150M` tok):** `P7a=1.199715` (`max_gn=6.00`, `0` spikes, `rms=[1.28,1.95,2.74]`) vs `P7b=1.200419` (`max_gn=7.58`, `rms=[11.06,3.07,2.57]`).
-- **Month 2 Queue (post-`78b90b0`, `P7a–b` done):** Run **`Arm 3` first (`~$8.5–$9.1`)** → budget-gate **`Arm 4 Hero` (`~$10.0–$11.0`)** vs. **`Arm 2` (`~$9.6–$10.5`)**. See `docs/CLOUD_QUEUE.md`.
+## 3. Stage 1 Complete & Sealed (`M00`–`M15`, `5/5` Arms Done!)
+*When to read: referencing sealed Stage 1 results or moving into Stage 2 `M18`.*
+- **`Arm 0` (`Dense AdamW 6e-4`, `111.7M`):** `ema_final val_bpb=0.963579`, `lambada_openai=92.51 / 0.2540`, `hellaswag=0.3029`, `Needle=0.9930 / -0.6810`, `Factual=0.4100`, `PopQA lp=-14.30/-15.78` (`HF/LT`), `SV eff_rank=345.43`, `M12 RTN +0.0167 / GPTQ +0.0056`, `M14 KV=12,288 B/tok (BF16)`, `triton_w4=22.65 tok/s / 145.4 alloc (435 smi) MiB`.
+- **`Arm 1` (`Dense Polar5 1.5e-3`, `111.7M`):** `ema_final val_bpb=0.940578` (`Δ=-0.023001`), `lambada_openai=64.27 / 0.2808`, `hellaswag=0.3181`, `Needle=1.0000 / -0.5960`, `Factual=0.3700`, `PopQA lp=-13.77/-16.06` (`HF/LT`), `SV eff_rank=410.68`, `M12 RTN +0.0325 / GPTQ +0.0057`, `M14 KV=12,288 B/tok (BF16)`, `triton_w4=22.23 tok/s / 145.4 alloc (435 smi) MiB`.
+- **`Arm 2` (`Loop-μP`, `62.14M` GPU):** `ema_final val_bpb=0.965314`, `lambada_openai=80.82 / 0.2645`, `hellaswag=0.3056`, `Needle=0.9970 / -0.5924`, `Factual=0.3800`, `PopQA lp=-14.74/-16.40` (`HF/LT`), `SV eff_rank=401.82` (`max_kurt=642.0K`), `M12 RTN +0.0453 (div=True) / GPTQ +0.0206 / Traj +0.0114`, `M14 KV=6,144 B/tok (BF16)`, `triton_w4=21.17 tok/s / 118.9 alloc (405 smi) MiB`.
+- **`Arm 3` (`Dense + Engram`, `112.49M` GPU + `134.26M` RAM):** `ema_final val_bpb=0.923048`, `lambada_openai=53.87 / 0.3027`, `hellaswag=0.3275`, `Needle=0.9950 / -0.7079`, `Factual=0.6100`, `PopQA lp=-13.54/-15.25` (`HF/LT`), `SV eff_rank=401.25` (`max_kurt=449.8K`), `M12 RTN +0.0284 / GPTQ +0.0040`, `M14 KV=12,288 B/tok (BF16)`, `gaterq=25.98 tok/s / 488.4 alloc (707 smi) MiB`. Unplug `α_t=0`: `ΔBPB=+0.1382`, `Δfact=-1.5659`, `Δmanip=-0.6742`, `Δneedle=-0.2211`.
+- **`Arm 4 Hero` (`Loop-μP + Engram`, `62.93M` GPU + `134.26M` RAM):** `ema_final val_bpb=0.943919`, `lambada_openai=70.02 / 0.2789`, `hellaswag=0.3173`, `Needle=0.9950 / -0.9189`, `Factual=0.4400`, `PopQA lp=-13.51/-15.74` (`HF/LT`), `SV eff_rank=390.31` (`max_kurt=774.1K`), `M12 RTN +0.0322 / GPTQ +0.0250 / Traj +0.0080` (all `div=False`, contractive `<1.0` for `t≥3`), `M14 KV=6,144 B/tok (BF16)`, `gaterq=26.32 tok/s / 297.3 alloc (485 smi) MiB`. Unplug `α_t=0`: `ΔBPB=+0.1438`, `Δfact=-1.8551`, `Δmanip=-0.4799`, `Δneedle=-0.0283`.
+- **Stage 1 Cloud Grand Total (`$0.00` billed):** `$55.45` metered (`~11.7` `H100`-hrs across `Modal H100 Serverless` credit windows). **Next Gate:** Stage 2 **`M18`** data factory & RL (`ADR-022`/`ADR-023`). See `reports/m15/PROVENANCE.md` and `docs/CLOUD_QUEUE.md`.
 
 ## 4. Local Eval & `M15` Report Entrypoints
-*When to read: running Stage 1 local evaluations or regenerating plots/tables.*
-- **Checkpoints (gitignored):** `artifacts/checkpoints/arm0_ema_final.pt`, `artifacts/checkpoints/arm1_ema_final.pt`.
-- **Eval JSONs:** `logs/eval/{m12,m13,m14}_arm0_vs_arm1_*.json`, `logs/eval/popqa_arm0_vs_arm1.json`, `logs/eval/sv_spectrum_arm0_vs_arm1.json`.
-- **Scripts:** `scripts/eval_stage1.py`, `scripts/audit_quant_m12.py`, `scripts/profile_sm75.py`, `scripts/eval_popqa.py`, `scripts/analyze_sv_spectrum.py`, `scripts/build_m15_report.py`.
-- **`M15` Outputs:** `reports/m15/{fig1..fig4}.{png,svg}`, `reports/m15/tables.{md,tex}` (auto-fills `PENDING_MONTH_2`).
+*When to read: inspecting Stage 1 artifacts or regenerating plots/tables.*
+- **Checkpoints (gitignored):** `artifacts/checkpoints/arm{0,1,2,3,4}_ema_final.pt` (`427M`, `427M`, `238M`, `942M`, `753M`).
+- **Eval JSONs:** `logs/eval/{m12,m13,m14,popqa,sv_spectrum}_*.json`, `logs/eval/engram_unplug_bpb_arm3_arm4.json`, `logs/eval/m14_gaterq_accuracy_arm3_arm4.json`, `logs/eval/m15_bootstrap_cis.json`.
+- **Scripts:** `scripts/eval_stage1.py`, `scripts/audit_quant_m12.py`, `scripts/profile_sm75.py`, `scripts/eval_popqa.py`, `scripts/analyze_sv_spectrum.py`, `scripts/audit_gaterq_accuracy.py`, `scripts/compute_bootstrap_cis.py`, `scripts/build_m15_report.py`.
+- **`M15` Outputs:** `reports/m15/{fig1..fig4}.{png,svg}`, `reports/m15/tables.{md,tex}`, `reports/m15/PROVENANCE.md` (`0` `PENDING_MONTH_2`, `0` `n/a`).
 - **Local Cache (gitignored):** `artifacts/eval_cache/popqa_1000.jsonl`.
 
 ## 5. Stage 2 (`M16`–`M17`) Readiness & Scaffolding
